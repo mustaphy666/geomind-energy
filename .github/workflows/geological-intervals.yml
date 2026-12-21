@@ -65,4 +65,4 @@ jobs:
           python tests/check_workspace.py
       - name: Show server diagnostics on failure
         if: failure()
-        run: tail -100 /tmp/api.log /tmp/workspace.log 2>/dev/null || true
+        run: tail -n 100 /tmp/api.log /tmp/workspace.log || true

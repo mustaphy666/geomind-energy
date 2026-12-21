@@ -11,7 +11,14 @@ FIXTURES = Path(__file__).resolve().parents[2] / "backend" / "tests" / "fixtures
 
 def check(page, unit, coordinate):
     page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
-    page.locator('input[accept=".las"]').set_input_files(FIXTURES / f"Demo01_{unit}.las")
+    upload = page.get_by_role("button", name="Upload Well Log")
+    expect(upload).to_be_enabled()
+    with page.expect_file_chooser() as picker:
+        upload.click()
+    with page.expect_response("**/welllogs/upload") as response:
+        picker.value.set_files(FIXTURES / f"Demo01_{unit}.las")
+    assert response.value.ok, response.value.text()
+    expect(page.get_by_text(f"Demo01_{unit}.las", exact=True)).to_be_visible()
     run = page.get_by_role("button", name="Run Formation Evaluation")
     expect(run).to_be_visible()
     expect(page.get_by_role("checkbox", name="Include optional AI")).not_to_be_checked()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Upload, FileChartColumn } from "lucide-react";
 
 const API_URL = "http://localhost:8000";
@@ -22,8 +22,15 @@ export default function WellUpload({
   const inputRef =
     useRef<HTMLInputElement>(null);
 
-  const [uploading, setUploading] =
-    useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  // File selection needs the client-side change handler to be attached.
+  useEffect(() => {
+    setReady(true);
+  }, []);
+
+  const unavailable = !ready || disabled || uploading;
 
 
   async function handleUpload(
@@ -120,6 +127,7 @@ export default function WellUpload({
         ref={inputRef}
         type="file"
         accept=".las"
+        disabled={unavailable}
         onChange={handleUpload}
         className="hidden"
       />
@@ -129,7 +137,7 @@ export default function WellUpload({
         onClick={() =>
           inputRef.current?.click()
         }
-        disabled={disabled || uploading}
+        disabled={unavailable}
         className="
           flex
           items-center
