@@ -11,9 +11,9 @@ def calculate_vshale(
     Calculate shale volume using the Linear Gamma Ray method.
     """
 
-    if gr_shale == gr_clean:
+    if gr_shale <= gr_clean:
         raise ValueError(
-            "Clean and shale GR values cannot be equal."
+            "Shale GR must exceed clean GR."
         )
 
     igr = (gr - gr_clean) / (
@@ -43,7 +43,7 @@ def calculate_density_porosity(
         )
 
     phi = (
-        rho_matrix - rhob
+        rho_matrix - rhob.where(rhob > 0)
     ) / (
         rho_matrix - rho_fluid
     )
@@ -81,6 +81,10 @@ def calculate_archie_sw(
           (phi^m * Rt)]^(1/n)
     """
 
+    if not np.isfinite([rw, a, m, n]).all() or min(rw, a, m, n) <= 0:
+        raise ValueError("Archie parameters must be positive and finite")
+    rt = rt.where((rt > 0) & np.isfinite(rt))
+    porosity = porosity.where((porosity > 0) & np.isfinite(porosity))
     numerator = a * rw
 
     denominator = (
@@ -94,27 +98,22 @@ def calculate_archie_sw(
     return sw.clip(0, 1)
 
 
+def pay_mask(df, max_vsh, min_porosity, max_sw):
+    valid = np.isfinite(df[["VSH", "POROSITY", "SW"]]).all(axis=1)
+    return (valid & (df["VSH"] <= max_vsh)
+            & (df["POROSITY"] >= min_porosity) & (df["SW"] <= max_sw))
+
+
 def identify_pay_zones(
     dataframe: pd.DataFrame,
     vsh_cutoff: float = 0.40,
     porosity_cutoff: float = 0.10,
     sw_cutoff: float = 0.60,
 ) -> pd.DataFrame:
-    """
-    Identify potential pay intervals.
-    """
+    """Raw qualifying samples, before the gross thickness filter."""
+    return dataframe.assign(PAY=pay_mask(dataframe, vsh_cutoff, porosity_cutoff, sw_cutoff))
 
-    dataframe = dataframe.copy()
 
-    dataframe["PAY"] = (
-        (dataframe["VSH"] <= vsh_cutoff)
-        &
-        (dataframe["POROSITY"] >= porosity_cutoff)
-        &
-        (dataframe["SW"] <= sw_cutoff)
-    )
-
-    return dataframe
 def run_petrophysical_analysis(
     dataframe: pd.DataFrame,
     gr_clean: float = 20.0,
@@ -130,7 +129,7 @@ def run_petrophysical_analysis(
     sw_cutoff: float = 0.60,
 ) -> pd.DataFrame:
 
-    df = dataframe.copy()
+    df = dataframe.replace([np.inf, -np.inf], np.nan)
 
     required_curves = [
         "GR",
@@ -197,24 +196,5 @@ def run_petrophysical_analysis(
     # Water Saturation
     # -----------------------------
 
-    df["SW"] = calculate_archie_sw(
-    df["RT"],
-    df["POROSITY"],
-    rw,
-    a,
-    m,
-    n,
-)
-
-    # -----------------------------
-    # Pay Zone
-    # -----------------------------
-
-    df = identify_pay_zones(
-    df,
-    vsh_cutoff=vsh_cutoff,
-    porosity_cutoff=porosity_cutoff,
-    sw_cutoff=sw_cutoff,
-)
-
-    return df
+    df["SW"] = calculate_archie_sw(df["RT"], df["POROSITY"], rw, a, m, n)
+    return identify_pay_zones(df, vsh_cutoff, porosity_cutoff, sw_cutoff)

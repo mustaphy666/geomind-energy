@@ -6,6 +6,8 @@ import { Upload, FileChartColumn } from "lucide-react";
 const API_URL = "http://localhost:8000";
 
 interface WellUploadProps {
+  disabled?: boolean;
+  onUploading: (uploading: boolean) => void;
   onUploaded: (
     result: any
   ) => void;
@@ -13,6 +15,8 @@ interface WellUploadProps {
 
 export default function WellUpload({
   onUploaded,
+  onUploading,
+  disabled,
 }: WellUploadProps) {
 
   const inputRef =
@@ -58,6 +62,7 @@ export default function WellUpload({
     try {
 
       setUploading(true);
+      onUploading(true);
 
       const response =
         await fetch(
@@ -101,6 +106,8 @@ export default function WellUpload({
     } finally {
 
       setUploading(false);
+      onUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
 
     }
   }
@@ -122,7 +129,7 @@ export default function WellUpload({
         onClick={() =>
           inputRef.current?.click()
         }
-        disabled={uploading}
+        disabled={disabled || uploading}
         className="
           flex
           items-center

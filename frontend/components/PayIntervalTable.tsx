@@ -1,8 +1,9 @@
 "use client";
 
+import { lengthLabel, percent } from "../lib/measurements";
+
 import {
   Layers3,
-  ArrowUpDown,
 } from "lucide-react";
 
 
@@ -95,7 +96,7 @@ export default function PayIntervalTable({
 
       <div className="overflow-x-auto">
 
-        <table className="w-full text-sm">
+        <table aria-label="Candidate pay" className="w-full text-sm">
 
           <thead>
 
@@ -119,7 +120,11 @@ export default function PayIntervalTable({
               </th>
 
               <th className="px-5 py-3 text-left">
-                Thickness
+                Gross
+              </th>
+              <th className="px-5 py-3 text-left">Net pay</th>
+              <th className="px-5 py-3 text-left">
+                Net / gross
               </th>
 
               <th className="px-5 py-3 text-left">
@@ -159,11 +164,11 @@ export default function PayIntervalTable({
                   </td>
 
                   <td className="px-5 py-4">
-                    {interval.top.toFixed(1)} m
+                    {lengthLabel(interval.top, interval.depth_unit)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {interval.base.toFixed(1)} m
+                    {lengthLabel(interval.base, interval.depth_unit)}
                   </td>
 
                   <td className="
@@ -171,19 +176,25 @@ export default function PayIntervalTable({
                     py-4
                     font-medium
                   ">
-                    {interval?.thickness != null ? interval.thickness.toFixed(1) : "0.0"} m
+                    {lengthLabel(interval.gross_thickness, interval.thickness_unit)}
+                  </td>
+                  <td className="px-5 py-4">
+                    {lengthLabel(interval.net_pay, interval.thickness_unit)}
+                  </td>
+                  <td className="px-5 py-4">
+                    {percent(interval.net_to_gross)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_vsh * 100).toFixed(1)}%
+                    {percent(interval.average_vsh)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_porosity * 100).toFixed(1)}%
+                    {percent(interval.average_porosity)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_sw * 100).toFixed(1)}%
+                    {percent(interval.average_sw)}
                   </td>
 
                 </tr>

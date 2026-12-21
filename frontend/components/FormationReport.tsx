@@ -1,5 +1,7 @@
 "use client";
 
+import { lengthLabel, zoneLabel } from "../lib/measurements";
+
 import {
   FileText,
   Trophy,
@@ -163,7 +165,7 @@ export default function FormationReport({
               </p>
 
               <p className="mt-1 text-sm">
-                {best.top}–{best.base} ft
+                {lengthLabel(best.top, best.depth_unit)} – {lengthLabel(best.base, best.depth_unit)}
               </p>
 
             </div>
@@ -175,11 +177,11 @@ export default function FormationReport({
                 text-xs
                 text-gray-500
               ">
-                Thickness
+                Gross thickness
               </p>
 
               <p className="mt-1 text-sm">
-                {best.gross_thickness} ft
+                {lengthLabel(best.gross_thickness, best.thickness_unit)}
               </p>
 
             </div>
@@ -284,19 +286,16 @@ export default function FormationReport({
                     text-xs
                     text-gray-500
                   ">
-                    {zone.top}–{zone.base} ft
+                    {lengthLabel(zone.top, zone.depth_unit)} – {lengthLabel(zone.base, zone.depth_unit)}
                     {" · "}
-                    {zone.thickness} ft
+                    {lengthLabel(zone.thickness, zone.thickness_unit)}
                   </p>
 
                 </div>
 
 
                 <p className="text-xs">
-                  {zone.classification ===
-                  "candidate_reservoir"
-                    ? "Candidate Reservoir"
-                    : "Non-reservoir"}
+                  {zoneLabel(zone.classification)}
                 </p>
 
               </div>
@@ -331,7 +330,7 @@ export default function FormationReport({
 
           <BrainCircuit size={17} />
 
-          AI Formation Evaluation
+          Zone interpretation
 
         </div>
 

@@ -1,7 +1,10 @@
 from pathlib import Path
 
 import lasio
+import numpy as np
 import pandas as pd
+
+from .depth_grid import depth_unit_name
 
 
 def load_las_file(file_path: str) -> lasio.LASFile:
@@ -44,6 +47,7 @@ def get_well_metadata(las: lasio.LASFile) -> dict:
         if "COMP" in well
         else None,
 
+        "depth_unit": depth_unit_name(las.curves[0].unit),
         "start_depth": float(las.index.min()),
 
         "end_depth": float(las.index.max()),
@@ -75,15 +79,51 @@ def get_curve_information(
     return curves
 
 
-def las_to_dataframe(
-    las: lasio.LASFile
-) -> pd.DataFrame:
-    """
-    Convert LAS curves to a pandas DataFrame.
-    """
+def depth_settings(las):
+    if not las.curves or las.curves[0].mnemonic.upper() not in {"DEPT", "DEPTH", "MD"}:
+        raise ValueError("The first LAS curve must be a depth index (DEPT, DEPTH or MD)")
+    if len(las.index) == 0 or not np.isfinite(las.index).all():
+        raise ValueError("A nonempty, finite depth index is required")
+    unit = depth_unit_name(las.curves[0].unit)
+    step = None
+    if "STEP" in las.well and las.well.STEP.value not in (None, ""):
+        step = abs(float(las.well.STEP.value)) or None
+        step_unit = str(las.well.STEP.unit or "").strip()
+        if step and step_unit and depth_unit_name(step_unit) != unit:
+            raise ValueError("LAS STEP and depth index units disagree")
+    return unit, step
 
-    dataframe = las.df()
 
-    dataframe.reset_index(inplace=True)
-
-    return dataframe
+def las_to_dataframe(las: lasio.LASFile, *, rt_curve="RT", nphi_curve=None) -> pd.DataFrame:
+    """Normalize the depth index and only explicitly selected curve aliases."""
+    depth_settings(las)
+    data = las.df()
+    if "DEPTH" in data:
+        raise ValueError("Ambiguous depth column")
+    data = data.rename_axis("DEPTH").reset_index()
+    sources = {"RT": rt_curve, "NPHI": nphi_curve or "NPHI"}
+    if len(set(sources.values())) < 2:
+        raise ValueError("Choose separate resistivity and neutron curves")
+    for target, source in sources.items():
+        if source == target and source not in data and target == "NPHI" and not nphi_curve:
+            continue
+        if source not in data or source in {"DEPTH", "GR", "RHOB"}:
+            raise ValueError(f"Select a valid {target} curve. Missing or invalid: {source}")
+        if source != target and target in data:
+            raise ValueError(f"Cannot overwrite an existing {target} curve")
+        unit = str(las.curves[source].unit).strip().lower()
+        if target == "RT" and unit not in {"ohm.m", "ohmm", "ohm-m", "ohm m", "ohm*m"}:
+            raise ValueError(f"Unsupported resistivity unit on {source}: {unit}")
+        if target == "NPHI":
+            if unit in {"%", "percent", "pu", "p.u."}:
+                data[source] = data[source] / 100
+            elif unit not in {"v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"}:
+                raise ValueError(f"Unsupported neutron porosity unit on {source}: {unit}")
+        data = data.rename(columns={source: target})
+    if "RHOB" in data:
+        unit = str(las.curves["RHOB"].unit).strip().lower()
+        if unit in {"kg/m3", "kg/m^3"}:
+            data["RHOB"] = data.RHOB / 1000
+        elif unit not in {"g/c3", "g/cc", "g/cm3", "g/cm^3", "gm/cc"}:
+            raise ValueError(f"Unsupported density unit: {unit}")
+    return data.replace([np.inf, -np.inf], np.nan)

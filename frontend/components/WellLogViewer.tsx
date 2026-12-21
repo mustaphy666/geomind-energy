@@ -11,10 +11,12 @@ const Plot = dynamic(
 
 interface WellLogViewerProps {
   data: any[];
+  depthUnit: string;
 }
 
 export default function WellLogViewer({
   data,
+  depthUnit,
 }: WellLogViewerProps) {
 
   if (!data || data.length === 0) {
@@ -25,30 +27,17 @@ export default function WellLogViewer({
     );
   }
 
-  const depth = data.map(
-    (row) => row.DEPTH
+  // Break every track across unlogged depth spans.
+  const rows = data.flatMap((row) => row.DEPTH_BREAK ? [null, row] : [row]);
+  const depth = rows.map((row) => row?.DEPTH ?? null);
+  const gr = rows.map((row) => row?.GR ?? null);
+  const rt = rows.map((row) => row?.RT ?? null);
+  const rhob = rows.map((row) => row?.RHOB ?? null);
+  const nphi = rows.map((row) => row?.NPHI ?? null);
+  const pay = rows.map((row) =>
+    row == null || row.SW == null || row.VSH == null || row.POROSITY == null
+      ? null : Number(row.RETAINED_PAY)
   );
-
-  const gr = data.map(
-    (row) => row.GR
-  );
-
-  const rt = data.map(
-    (row) => row.RT
-  );
-
-  const rhob = data.map(
-    (row) => row.RHOB
-  );
-
-  const nphi = data.map(
-    (row) => row.NPHI
-  );
-
-  const pay = data.map(
-    (row) => row.PAY ? 1 : 0
-  );
-
 
   return (
     <div className="w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
@@ -115,8 +104,8 @@ export default function WellLogViewer({
               y: depth,
               type: "scatter",
               mode: "lines",
-              fill: "tozerox",
-              name: "PAY",
+              line: { shape: "vhv" },
+              name: "Retained pay",
               xaxis: "x4",
               yaxis: "y",
             },
@@ -141,28 +130,28 @@ export default function WellLogViewer({
 
             xaxis: {
               domain: [0, 0.22],
-              title: "GR",
+              title: { text: "GR" },
             },
 
             xaxis2: {
               domain: [0.25, 0.47],
-              title: "RT",
+              title: { text: "RT" },
               type: "log",
             },
 
             xaxis3: {
               domain: [0.50, 0.72],
-              title: "RHOB / NPHI",
+              title: { text: "RHOB / NPHI" },
             },
 
             xaxis4: {
               domain: [0.75, 1],
-              title: "PAY",
+              title: { text: "Retained pay" },
               range: [0, 1],
             },
 
             yaxis: {
-              title: "Depth",
+              title: { text: `Depth (${depthUnit})` },
               autorange: "reversed",
             },
 

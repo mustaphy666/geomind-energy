@@ -3,16 +3,24 @@
 interface PetrophysicsSettingsProps {
   settings: any;
   setSettings: (settings: any) => void;
-  onAnalyze: () => void;
+  curves: { mnemonic: string; unit: string }[];
   analyzing: boolean;
 }
 
 export default function PetrophysicsSettings({
   settings,
   setSettings,
-  onAnalyze,
+  curves,
   analyzing,
 }: PetrophysicsSettingsProps) {
+
+  const resistivity = curves.some(c => c.mnemonic === "RT")
+    ? curves.filter(c => c.mnemonic === "RT")
+    : curves.filter(c => /^ohm[. *-]?m$/i.test(c.unit.trim()));
+  const neutron = curves.filter(c =>
+    ["%", "percent", "pu", "p.u.", "v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"]
+      .includes(c.unit.trim().toLowerCase())
+  );
 
   function update(
     key: string,
@@ -25,7 +33,7 @@ export default function PetrophysicsSettings({
   }
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+    <fieldset disabled={analyzing} className="rounded-2xl border border-white/10 bg-white/5 p-5">
 
       <div className="mb-5">
         <h3 className="font-medium">
@@ -37,6 +45,29 @@ export default function PetrophysicsSettings({
         </p>
       </div>
 
+
+      <div className="mb-6 grid gap-3 md:grid-cols-2">
+        <label className="text-sm">
+          Resistivity curve (ohm m)
+          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
+            value={settings.rt_curve}
+            onChange={(e) => setSettings({...settings, rt_curve: e.target.value})}>
+            {!curves.some(c => c.mnemonic === "RT") &&
+              <option value="RT" disabled>Select a resistivity curve</option>}
+            {resistivity.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
+          </select>
+        </label>
+        <label className="text-sm">
+          Neutron porosity
+          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
+            value={settings.nphi_curve ?? ""}
+            onChange={(e) => setSettings({...settings, nphi_curve: e.target.value || null})}>
+            <option value="">{curves.some(c => c.mnemonic === "NPHI") ? "NPHI (default)" : "Density only"}</option>
+            {!curves.some(c => c.mnemonic === "NPHI") &&
+              neutron.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
+          </select>
+        </label>
+      </div>
 
       {/* Gamma Ray */}
 
@@ -195,7 +226,20 @@ export default function PetrophysicsSettings({
       </div>
 
 
-         </div>
+      <div className="mb-5 grid grid-cols-2 gap-3">
+        <SettingInput label="Minimum gross (m)" value={settings.min_thickness}
+          onChange={(value) => update("min_thickness", value)} />
+        <SettingInput label="Max gap (m, up to 2 samples)" value={settings.max_gap_m}
+          onChange={(value) => update("max_gap_m", value)} />
+      </div>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input className="mt-1" type="checkbox" checked={settings.include_ai}
+          onChange={(e) => setSettings({...settings, include_ai: e.target.checked})} />
+        Include optional AI interpretation. Sends the well ID, interval data and summary to Gemini
+        and may incur charges.
+      </label>
+    </fieldset>
   );
 }
 

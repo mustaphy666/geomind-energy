@@ -297,47 +297,36 @@ GeoMind-AI/
 
 ## Installation
 
-### Prerequisites
-- Python 3.x
-- Node.js
-- npm
-- Git
-- A Gemini API key (for AI interpretation functionality)
+### Single-well workflow on CPU
 
-### Backend Setup
+Use Python 3.12 and Node.js 22. The offline calculations, charts and PDF export work without a Gemini key.
 
-```bash
+```sh
 cd backend
 python -m venv .venv
-.venv\Scripts\activate      # Windows
-pip install -r requirements.txt
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# On Linux or macOS use source .venv/bin/activate instead
+python -m pip install -r requirements-core.txt
+python -m uvicorn app.main:app --host 127.0.0.1
 ```
 
-### Environment Variables
+In a second terminal from the repository root, start the workspace.
 
-Create `backend/.env`:
-
-```
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-> Never commit your actual API key to GitHub. The `.env` file is intentionally excluded from version control.
-
-### Running the Backend
-
-```bash
-uvicorn app.main:app --reload
-```
-
-### Running the Frontend
-
-```bash
+```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Then open the local URL displayed by Next.js in your browser.
+Open [the local workspace](http://localhost:3000/workspace) and follow the
+[single-well walkthrough and verification guide](docs/single-well.md).
+Start with the synthetic LAS fixtures. Uploaded logs persist on disk.
+
+The larger backend/requirements.txt environment covers optional document and
+AI features. AI interpretation requires explicit selection for each evaluation,
+the provider SDK and GEMINI_API_KEY. External requests can incur charges.
+Keep secrets out of version control.
 
 ---
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.services.welllog_service import (
     load_las_file,
     get_well_metadata,
+    depth_settings,
     get_curve_information,
 )
 
@@ -18,10 +19,7 @@ router = APIRouter(
 
 UPLOAD_DIR = "well_logs"
 
-os.makedirs(
-    UPLOAD_DIR,
-    exist_ok=True
-)
+
 
 
 @router.post("/upload")
@@ -35,6 +33,7 @@ async def upload_las(
             detail="Only LAS files are supported."
         )
 
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     well_id = str(uuid.uuid4())
 
     file_path = os.path.join(
@@ -51,6 +50,7 @@ async def upload_las(
 
         las = load_las_file(file_path)
 
+        depth_settings(las)
         metadata = get_well_metadata(las)
 
         curves = get_curve_information(las)
@@ -61,7 +61,7 @@ async def upload_las(
             os.remove(file_path)
 
         raise HTTPException(
-            status_code=500,
+            status_code=422,
             detail=f"Could not process LAS file: {error}"
         )
 

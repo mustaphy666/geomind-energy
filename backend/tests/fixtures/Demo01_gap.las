@@ -1,0 +1,22 @@
+~Version Information
+ VERS.  2.0 : CWLS LAS version
+ WRAP.  NO  : One line per depth step
+~Well Information
+ STRT.M 1000.0000000000 : First sample
+ STOP.M 1012.0000000000 : Last sample
+ STEP.M 1.0000000000 : Nominal increment
+ NULL. -999.25 : Missing value
+ WELL. Demo01_gap : Synthetic well for software verification only
+~Curve Information
+ DEPTH.M : Measured depth
+ GR.API : Gamma ray
+ RHOB.G/C3 : Bulk density
+ NPHI.V/V : Neutron porosity
+ RT.OHMM : Formation resistivity
+~ASCII
+1000.0000000000 46 2.287000000 0.220000000 8.936486602
+1001.0000000000 30 2.254000000 0.240000000 5.707137117
+1002.0000000000 38 2.303500000 0.210000000 6.131892093
+1010.0000000000 52 2.336500000 0.190000000 6.011465066
+1011.0000000000 51 2.303500000 0.210000000 3.888157915
+1012.0000000000 42 2.320000000 0.200000000 3.715814507

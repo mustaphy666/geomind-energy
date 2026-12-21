@@ -1,0 +1,56 @@
+"""Exercise the real workspace against local servers. No AI keys are needed."""
+from io import BytesIO
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from pypdf import PdfReader
+
+
+FIXTURES = Path(__file__).resolve().parents[2] / "backend" / "tests" / "fixtures"
+
+
+def check(page, unit, coordinate):
+    page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
+    page.locator('input[accept=".las"]').set_input_files(FIXTURES / f"Demo01_{unit}.las")
+    run = page.get_by_role("button", name="Run Formation Evaluation")
+    expect(run).to_be_visible()
+    expect(page.get_by_role("checkbox", name="Include optional AI")).not_to_be_checked()
+    run.click()
+    table = page.get_by_role("table", name="Candidate pay")
+    rows = table.locator("tbody tr")
+    expect(rows).to_have_count(2)
+    expect(rows.first.locator("td").nth(1)).to_have_text(coordinate)
+    for row in rows.all():
+        expect(row.locator("td").nth(3)).to_have_text("3.000 m")
+        expect(row.locator("td").nth(4)).to_have_text("3.000 m")
+        expect(row.locator("td").nth(5)).to_have_text("100.0%")
+    expect(page.get_by_text("6.000 m", exact=True).first).to_be_visible()
+    expect(page.locator(".js-plotly-plot")).to_contain_text(f"Depth ({unit})", timeout=60_000)
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download PDF").click()
+    pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
+    text = " ".join(p.extract_text() for p in pdf.pages)
+    assert coordinate in text and "Net pay 6.000 m" in text
+    page.get_by_label("Max Sw", exact=True).fill("0.50")
+    expect(page.get_by_text("Settings changed.", exact=False)).to_be_visible()
+    run.click()
+    expect(rows).to_have_count(1)
+    expect(page.get_by_text("3 / 4", exact=True)).to_be_visible()
+    page.get_by_label("Minimum gross (m)", exact=True).fill("1")
+    run.click()
+    expect(rows).to_have_count(2)
+    expect(page.get_by_text("4.000 m", exact=True).first).to_be_visible()
+    print(f"PASS {unit} upload, plot, table, PDF and 6 to 3 to 4 m sensitivity")
+
+
+if __name__ == "__main__":
+    expect.set_options(timeout=20_000)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page()
+        page.on("pageerror", lambda err: print("Page error", err))
+        page.on("dialog", lambda dialog: (print(dialog.message), dialog.dismiss()))
+        page.on("response", lambda r: print(r.status, r.url) if r.status >= 400 else None)
+        for unit, coordinate in [("m", "1000.000 m"), ("ft", "3280.840 ft")]:
+            check(page, unit, coordinate)
+        browser.close()

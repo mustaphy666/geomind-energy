@@ -1,494 +1,113 @@
+from html import escape
 from io import BytesIO
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import inch
-from reportlab.platypus import (
-    SimpleDocTemplate,
-    Paragraph,
-    Spacer,
-    Table,
-    TableStyle,
-)
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+
+
+def percent(value):
+    return "N/A" if value is None else f"{value:.1%}"
+
+
+def length(value, unit):
+    return "N/A" if value is None else f"{value:.3f} {unit or '?'}"
 
 
 def generate_formation_pdf(report: dict) -> BytesIO:
-
+    """Render the calculation's units and retained interval totals verbatim."""
     buffer = BytesIO()
-
     document = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=40,
-        leftMargin=40,
-        topMargin=40,
-        bottomMargin=40,
+        buffer, pagesize=A4, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40
     )
-
     styles = getSampleStyleSheet()
-
-    title_style = ParagraphStyle(
-        "ReportTitle",
-        parent=styles["Title"],
-        alignment=TA_CENTER,
-        fontSize=20,
-        spaceAfter=10,
-    )
-
-    heading_style = ParagraphStyle(
-        "ReportHeading",
-        parent=styles["Heading2"],
-        fontSize=13,
-        spaceBefore=14,
-        spaceAfter=8,
-    )
-
-    body_style = ParagraphStyle(
-        "ReportBody",
-        parent=styles["BodyText"],
-        fontSize=9,
-        leading=14,
-    )
-
-    small_style = ParagraphStyle(
-        "Small",
-        parent=styles["BodyText"],
-        fontSize=8,
-        leading=11,
-    )
-
+    styles["Heading2"].textColor = colors.HexColor("#163f50")
+    styles["BodyText"].fontSize = 9
+    styles["BodyText"].leading = 13
     story = []
 
-    # ---------------------------------------
-    # TITLE
-    # ---------------------------------------
+    def paragraph(text, style="BodyText"):
+        story.append(Paragraph(escape(str(text)).replace("\n", "<br/>"), styles[style]))
 
-    story.append(
-        Paragraph(
-            "GEOMIND ENERGY",
-            title_style,
-        )
-    )
+    def table(headers, rows, widths):
+        grid = LongTable([headers, *rows], colWidths=widths, repeatRows=1, hAlign="LEFT")
+        grid.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163f50")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.HexColor("#edf4f5"), colors.white]),
+            ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+        ]))
+        story.extend([Spacer(1, 6), grid])
 
-    story.append(
-        Paragraph(
-            "Formation Evaluation Report",
-            styles["Heading2"],
-        )
-    )
+    summary = report.get("formation_summary", {})
+    quality = report.get("data_quality", {})
+    thickness_unit = summary.get("thickness_unit")
+    paragraph("GeoMind Energy", "Title")
+    paragraph("Formation evaluation", "Heading2")
+    paragraph(f"Well {report.get('well_id', 'Unknown')}   |   {report.get('generated_at', '')}")
+    paragraph(f"Curve completeness {quality.get('score', 'N/A')}%   |   "
+              f"{quality.get('sample_count', 0)} samples   |   {quality.get('status', 'Unknown')}")
+    paragraph("Top and base are sample centres in the log depth unit. "
+              "Thickness follows the well path and includes sample support.")
+    settings = summary.get("settings")
+    if settings:
+        paragraph(f"Resistivity {settings.get('rt_curve')}   |   "
+                  f"Neutron {settings.get('nphi_curve') or 'density only'}   |   "
+                  f"Max Vsh {percent(settings.get('vsh_cutoff'))}   |   "
+                  f"Min porosity {percent(settings.get('porosity_cutoff'))}   |   "
+                  f"Max Sw {percent(settings.get('sw_cutoff'))}")
+        paragraph(f"Minimum gross {length(settings.get('min_thickness'), 'm')}   |   "
+                  f"Gap limit {length(settings.get('max_gap_m'), 'm')} "
+                  f"and {settings.get('max_gap_samples')} samples")
 
-    story.append(
-        Paragraph(
-            f"Well: {report.get('well_id', 'Unknown')}",
-            body_style,
-        )
-    )
-
-    story.append(
-        Paragraph(
-            f"Generated: {report.get('generated_at', '')}",
-            small_style,
-        )
-    )
-
-    story.append(Spacer(1, 15))
-
-    # ---------------------------------------
-    # DATA QUALITY
-    # ---------------------------------------
-
-    story.append(
-        Paragraph(
-            "1. Data Quality",
-            heading_style,
-        )
-    )
-
-    quality = report.get(
-        "data_quality",
-        {},
-    )
-
-    quality_data = [
-        ["Metric", "Result"],
-        [
-            "Quality Score",
-            f"{quality.get('score', 0)}/100",
-        ],
-        [
-            "Status",
-            str(
-                quality.get(
-                    "status",
-                    "Unknown",
-                )
-            ).title(),
-        ],
-        [
-            "Samples",
-            str(
-                quality.get(
-                    "sample_count",
-                    0,
-                )
-            ),
-        ],
-    ]
-
-    quality_table = Table(
-        quality_data,
-        colWidths=[2.5 * inch, 2.5 * inch],
-    )
-
-    quality_table.setStyle(
-        TableStyle([
-            (
-                "BACKGROUND",
-                (0, 0),
-                (-1, 0),
-                colors.HexColor("#1f2937"),
-            ),
-            (
-                "TEXTCOLOR",
-                (0, 0),
-                (-1, 0),
-                colors.white,
-            ),
-            (
-                "GRID",
-                (0, 0),
-                (-1, -1),
-                0.5,
-                colors.grey,
-            ),
-            (
-                "FONTNAME",
-                (0, 0),
-                (-1, 0),
-                "Helvetica-Bold",
-            ),
-            (
-                "PADDING",
-                (0, 0),
-                (-1, -1),
-                6,
-            ),
-        ])
-    )
-
-    story.append(quality_table)
-
-    # ---------------------------------------
-    # BEST RESERVOIR
-    # ---------------------------------------
-
-    best = report.get(
-        "best_reservoir"
-    )
-
-    if best:
-
-        story.append(
-            Paragraph(
-                "2. Best Candidate Reservoir",
-                heading_style,
-            )
-        )
-
-        best_data = [
-            ["Property", "Value"],
-            [
-                "Interval",
-                f"{best.get('top')} - "
-                f"{best.get('base')} ft",
-            ],
-            [
-                "Gross Thickness",
-                f"{best.get('gross_thickness')} ft",
-            ],
-            [
-                "Quality Score",
-                f"{best.get('quality_score')}/100",
-            ],
-            [
-                "Rank",
-                f"#{best.get('quality_rank')}",
-            ],
-        ]
-
-        best_table = Table(
-            best_data,
-            colWidths=[
-                2.5 * inch,
-                2.5 * inch,
-            ],
-        )
-
-        best_table.setStyle(
-            TableStyle([
-                (
-                    "BACKGROUND",
-                    (0, 0),
-                    (-1, 0),
-                    colors.HexColor("#1f2937"),
-                ),
-                (
-                    "TEXTCOLOR",
-                    (0, 0),
-                    (-1, 0),
-                    colors.white,
-                ),
-                (
-                    "GRID",
-                    (0, 0),
-                    (-1, -1),
-                    0.5,
-                    colors.grey,
-                ),
-                (
-                    "PADDING",
-                    (0, 0),
-                    (-1, -1),
-                    6,
-                ),
-            ])
-        )
-
-        story.append(best_table)
-
-    # ---------------------------------------
-    # RESERVOIR ZONES
-    # ---------------------------------------
-
-    story.append(
-        Paragraph(
-            "3. Reservoir Zonation",
-            heading_style,
-        )
-    )
-
-    zone_rows = [
-        [
-            "Zone",
-            "Top",
-            "Base",
-            "Thickness",
-            "Classification",
-        ]
-    ]
-
-    for zone in report.get(
-        "zones",
-        [],
-    ):
-
-        zone_rows.append([
-            f"Zone {zone.get('zone')}",
-            f"{zone.get('top')} ft",
-            f"{zone.get('base')} ft",
-            f"{zone.get('thickness')} ft",
-            zone.get(
-                "classification",
-                "",
-            ).replace(
-                "_",
-                " ",
-            ),
-        ])
-
-    zone_table = Table(
-        zone_rows,
-        repeatRows=1,
-        colWidths=[
-            0.7 * inch,
-            0.8 * inch,
-            0.8 * inch,
-            1.0 * inch,
-            2.0 * inch,
-        ],
-    )
-
-    zone_table.setStyle(
-        TableStyle([
-            (
-                "BACKGROUND",
-                (0, 0),
-                (-1, 0),
-                colors.HexColor("#1f2937"),
-            ),
-            (
-                "TEXTCOLOR",
-                (0, 0),
-                (-1, 0),
-                colors.white,
-            ),
-            (
-                "GRID",
-                (0, 0),
-                (-1, -1),
-                0.5,
-                colors.grey,
-            ),
-            (
-                "FONTSIZE",
-                (0, 0),
-                (-1, -1),
-                8,
-            ),
-            (
-                "PADDING",
-                (0, 0),
-                (-1, -1),
-                5,
-            ),
-        ])
-    )
-
-    story.append(zone_table)
-
-    # ---------------------------------------
-    # PAY INTERVALS
-    # ---------------------------------------
-
-    story.append(
-        Paragraph(
-            "4. Potential Pay Intervals",
-            heading_style,
-        )
-    )
-
-    pay_intervals = report.get(
-        "pay_intervals",
-        [],
-    )
-
-    if pay_intervals:
-
-        pay_rows = [
-            [
-                "Top",
-                "Base",
-                "Thickness",
-                "Vsh",
-                "Porosity",
-                "Sw",
-            ]
-        ]
-
-        for interval in pay_intervals:
-
-            pay_rows.append([
-                str(interval.get("top")),
-                str(interval.get("base")),
-                str(
-                    interval.get(
-                        "gross_thickness",
-                        "",
-                    )
-                ),
-                f"{float(interval.get('average_vsh', 0)) * 100:.1f}%",
-                f"{float(interval.get('average_porosity', 0)) * 100:.1f}%",
-                f"{float(interval.get('average_sw', 0)) * 100:.1f}%",
-            ])
-
-        pay_table = Table(
-            pay_rows,
-            repeatRows=1,
-        )
-
-        pay_table.setStyle(
-            TableStyle([
-                (
-                    "BACKGROUND",
-                    (0, 0),
-                    (-1, 0),
-                    colors.HexColor("#1f2937"),
-                ),
-                (
-                    "TEXTCOLOR",
-                    (0, 0),
-                    (-1, 0),
-                    colors.white,
-                ),
-                (
-                    "GRID",
-                    (0, 0),
-                    (-1, -1),
-                    0.5,
-                    colors.grey,
-                ),
-                (
-                    "FONTSIZE",
-                    (0, 0),
-                    (-1, -1),
-                    8,
-                ),
-                (
-                    "PADDING",
-                    (0, 0),
-                    (-1, -1),
-                    5,
-                ),
-            ])
-        )
-
-        story.append(pay_table)
-
+    paragraph("Candidate pay", "Heading2")
+    paragraph(f"Net pay {length(summary.get('net_pay'), thickness_unit)}   |   "
+              f"Retained gross {length(summary.get('gross_pay_thickness'), thickness_unit)}   |   "
+              f"Pay-zone net-to-gross {percent(summary.get('net_to_gross'))}")
+    if summary.get("unassessed_sw_samples"):
+        paragraph(f"Water saturation unavailable at {summary['unassessed_sw_samples']} samples. "
+                  "These samples were excluded from pay.")
+    pay = report.get("pay_intervals", [])
+    if pay:
+        table(["Top", "Base", "Gross", "Net pay", "N/G", "Vsh", "Porosity", "Sw"], [
+            [length(i.get("top"), i.get("depth_unit")), length(i.get("base"), i.get("depth_unit")),
+             length(i.get("gross_thickness"), i.get("thickness_unit")),
+             length(i.get("net_pay"), i.get("thickness_unit")), percent(i.get("net_to_gross")),
+             percent(i.get("average_vsh")), percent(i.get("average_porosity")),
+             percent(i.get("average_sw"))] for i in pay
+        ], [74, 74, 67, 67, 49, 49, 59, 53])
     else:
+        paragraph("No intervals retained with the available measurements and settings.")
 
-        story.append(
-            Paragraph(
-                "No potential pay intervals were identified.",
-                body_style,
-            )
-        )
+    paragraph("Reservoir assessment", "Heading2")
+    best = report.get("best_reservoir")
+    if best:
+        paragraph(f"Highest ranked reservoir   |   {length(best.get('top'), best.get('depth_unit'))}"
+                  f" to {length(best.get('base'), best.get('depth_unit'))}   |   "
+                  f"Gross {length(best.get('gross_thickness'), best.get('thickness_unit'))}   |   "
+                  f"Score {best.get('quality_score')}/100")
+    if summary.get("unranked_reservoirs"):
+        paragraph(f"Unranked reservoirs with no saturation data: {summary['unranked_reservoirs']}")
+    if report.get("zones"):
+        paragraph("Zones show raw reservoir classifications before thickness and gap filters.")
+        table(["Zone", "Top", "Base", "Thickness", "Classification"], [
+            [str(z["zone"]), length(z.get("top"), z.get("depth_unit")),
+             length(z.get("base"), z.get("depth_unit")),
+             length(z.get("thickness"), z.get("thickness_unit")),
+             z["classification"].replace("_", " ")] for z in report["zones"]
+        ], [48, 100, 100, 96, 148])
 
-    # ---------------------------------------
-    # AI INTERPRETATION
-    # ---------------------------------------
-
-    story.append(
-        Paragraph(
-            "5. AI Formation Evaluation",
-            heading_style,
-        )
-    )
-
-    interpretation = report.get(
-        "zone_interpretation",
-        "",
-    )
-
-    story.append(
-        Paragraph(
-            interpretation.replace(
-                "\n",
-                "<br/>",
-            ),
-            body_style,
-        )
-    )
-
-    # ---------------------------------------
-    # DISCLAIMER
-    # ---------------------------------------
-
-    story.append(Spacer(1, 20))
-
-    story.append(
-        Paragraph(
-            report.get(
-                "disclaimer",
-                "",
-            ),
-            small_style,
-        )
-    )
-
+    paragraph("Interpretation", "Heading2")
+    overall = report.get("overall_interpretation")
+    if overall:
+        paragraph(overall)
+    if report.get("zone_interpretation") and report["zone_interpretation"] != overall:
+        paragraph(report["zone_interpretation"])
+    story.append(Spacer(1, 12))
+    paragraph(report.get("disclaimer", ""), "Italic")
     document.build(story)
-
     buffer.seek(0)
-
     return buffer

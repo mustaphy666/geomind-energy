@@ -1,0 +1,9 @@
+# Single-well analysis and reports on CPU
+fastapi==0.135.0
+uvicorn==0.41.0
+pydantic==2.11.7
+python-multipart==0.0.28
+numpy==2.2.6
+pandas==2.2.3
+lasio==0.32
+reportlab==4.4.10

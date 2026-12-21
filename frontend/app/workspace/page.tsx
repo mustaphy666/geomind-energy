@@ -10,6 +10,7 @@ import {
   Sparkles,
   Download
 } from "lucide-react";
+import { lengthLabel } from "@/lib/measurements";
 import WellLogViewer from "@/components/WellLogViewer";
 import WellUpload from "@/components/WellUpload";
 import {
@@ -83,7 +84,19 @@ export default function Workspace() {
     vsh_cutoff: 0.40,
     porosity_cutoff: 0.10,
     sw_cutoff: 0.60,
+    min_thickness: 2,
+    max_gap_m: 0,
+    rt_curve: "RT",
+    nphi_curve: null as string | null,
+    include_ai: false,
   });
+
+  const [lastSettings, setLastSettings] = useState<typeof petroSettings | null>(null);
+  const [uploadingWell, setUploadingWell] = useState(false);
+  const changed = lastSettings && Object.entries(lastSettings).some(
+    ([key, value]) => key !== "include_ai" && value !== petroSettings[key as keyof typeof petroSettings]
+  );
+
 async function handleUpload(
   event: React.ChangeEvent<HTMLInputElement>
 ) {
@@ -161,75 +174,29 @@ async function handleAsk() {
   }
 }
 async function handleWellAnalysis() {
-
-  if (!wellId) return;
-
+  if (!wellId || uploadingWell || analyzingWell) return;
+  setAnalyzingWell(true);
   try {
-
-    setAnalyzingWell(true);
-
-    const result =
-      await analyzeWell(
-        wellId,
-        petroSettings
-      );
-
-    console.log(
-      "Petrophysical analysis:",
-      result
-    );
-
-    
-    setFormationSummary(
-  result.summary
-);
-        setZones(
-  result.zones || []
-);
-    
-
-    setReservoirIntervals(
-  Array.isArray(result.reservoir_intervals) 
-    ? result.reservoir_intervals 
-    : result.reservoir_intervals?.reservoir || []
-); 
-    setReservoirQuality(
-  result.reservoir_quality || []
-);
-    setDataQuality(
-    result.data_quality || null
-);
-    setReport(
-  result.report || null
-);
-    setPayIntervals(
-  Array.isArray(result.pay_intervals) 
-    ? result.pay_intervals 
-    : result.pay_intervals?.pay || []
-);
-    setAiInterpretation(
-  result.interpretation
-);
-    setWellData(
-      result.data
-    );
-
+    const result = await analyzeWell(wellId, petroSettings);
+    setLastSettings(petroSettings);
+    setFormationSummary(result.summary);
+    setZones(result.zones || []);
+    setReservoirIntervals(result.reservoir_intervals || []);
+    setReservoirQuality(result.reservoir_quality || []);
+    setDataQuality(result.data_quality || null);
+    setReport(result.report || null);
+    setPayIntervals(result.pay_intervals?.pay || []);
+    setAiInterpretation(result.interpretation);
+    setWellData(result.data);
   } catch (error) {
-
-    console.error(error);
-
-    alert(
-      error instanceof Error
-        ? error.message
-        : "Well analysis failed"
-    );
-
+    alert(error instanceof Error ? error.message : "Well analysis failed");
   } finally {
-
     setAnalyzingWell(false);
-
+    // Every external interpretation needs a fresh opt-in.
+    setPetroSettings((s) => ({ ...s, include_ai: false }));
   }
 }
+
 const handleDownloadPDF = async () => {
 
   if (!report) {
@@ -239,7 +206,7 @@ const handleDownloadPDF = async () => {
   try {
 
     const response = await fetch(
-      "http://127.0.0.1:8000/petrophysics/report/pdf",
+      "http://localhost:8000/petrophysics/report/pdf",
       {
         method: "POST",
 
@@ -566,17 +533,29 @@ const handleDownloadPDF = async () => {
               </button>
                
               <WellUpload
+                disabled={analyzingWell}
+                onUploading={setUploadingWell}
                 onUploaded={(result) => {
 
-                    console.log(
-                    "Well uploaded:",
-                    result
-                    );
+
 
                     setWellId(
                     result.well_id
                     );
                     setWellInfo(result);
+                    setPetroSettings((s) => ({
+                      ...s, include_ai: false, rt_curve: "RT", nphi_curve: null,
+                    }));
+                    setLastSettings(null);
+                    setFormationSummary(null);
+                    setWellData([]);
+                    setPayIntervals([]);
+                    setReservoirIntervals([]);
+                    setReservoirQuality([]);
+                    setZones([]);
+                    setReport(null);
+                    setDataQuality(null);
+                    setAiInterpretation("");
 
                 }}
               />
@@ -630,7 +609,7 @@ const handleDownloadPDF = async () => {
         </p>
 
         <p>
-          {wellInfo.metadata?.start_depth}
+          {lengthLabel(wellInfo.metadata?.start_depth, wellInfo.metadata?.depth_unit)}
         </p>
       </div>
 
@@ -641,7 +620,7 @@ const handleDownloadPDF = async () => {
         </p>
 
         <p>
-          {wellInfo.metadata?.end_depth}
+          {lengthLabel(wellInfo.metadata?.end_depth, wellInfo.metadata?.depth_unit)}
         </p>
       </div>
 
@@ -683,87 +662,13 @@ const handleDownloadPDF = async () => {
 
         </div>
         )}
-              {wellData.length > 0 && (
-                <div className="mt-8">
-
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Vshale
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.VSH || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Porosity
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.POROSITY || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Water Saturation
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.SW || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Pay Points
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {
-                            wellData.filter(
-                            (row) => row.PAY
-                            ).length
-                        }
-                        </p>
-                    </div>
-
-                    </div>
-
-                </div>
-                )}
                 {wellInfo && (
   <div className="mt-6">
 
     <PetrophysicsSettings
       settings={petroSettings}
       setSettings={setPetroSettings}
-      onAnalyze={handleWellAnalysis}
+      curves={wellInfo.curves}
       analyzing={analyzingWell}
     />
 
@@ -772,7 +677,7 @@ const handleDownloadPDF = async () => {
               {wellInfo && (
                 <button
                     onClick={handleWellAnalysis}
-                    disabled={analyzingWell}
+                    disabled={analyzingWell || uploadingWell}
                     className="
                     mt-4
                     w-full
@@ -792,6 +697,11 @@ const handleDownloadPDF = async () => {
                     ? "Analyzing Well..."
                     : "Run Formation Evaluation"}
                 </button>
+                )}
+                {changed && (
+                  <p role="status" className="mt-4 text-sm text-amber-300">
+                    Settings changed. Results and PDF still show the last successful evaluation.
+                  </p>
                 )}
                 {dataQuality && (
   <DataQualityCard
@@ -834,6 +744,7 @@ const handleDownloadPDF = async () => {
                 <div className="mt-8">
                     <WellLogViewer
                     data={wellData}
+                    depthUnit={formationSummary.depth_unit}
                     />
                 </div>
                 )}
