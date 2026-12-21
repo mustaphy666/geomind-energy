@@ -118,6 +118,11 @@ async def analyze_well(
 
     min_porosity=0.10,
 )
+        unit = str(las.curves[0].unit).strip().lower()
+        unit = {'meter': 'm', 'meters': 'm', 'metre': 'm', 'metres': 'm', 'feet': 'ft', 'foot': 'ft', 'f': 'ft'}.get(unit, unit)
+        if unit not in ('m', 'ft'):
+            raise ValueError('Unsupported LAS depth unit: ' + unit)
+        step = abs(float(las.well.STEP.value)) if 'STEP' in las.well else None
         pay_intervals = detect_pay_intervals(
     result,
 
@@ -133,7 +138,9 @@ async def analyze_well(
 
     max_gap_samples=2,
 
-    min_thickness=2.0
+    min_thickness=2.0,
+    depth_unit=unit,
+    sample_step=step or None,
     )
         scored_reservoirs = score_intervals(
         pay_intervals["reservoir"]
@@ -145,7 +152,7 @@ async def analyze_well(
     )
         
         summary = build_formation_summary(
-        result
+        result, well_name=well_id, intervals=pay_intervals, depth_unit=unit
         )   
         ai_interpretation = await llm_service.interpret_formation(
         summary
