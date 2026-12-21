@@ -101,12 +101,14 @@ export default function FormationInterpretation({
         />
 
         <Metric
-          label="Pay Thickness"
+          label="Cumulative Net Pay"
           value={`${(
-            summary.pay_thickness
+            summary.net_pay ?? summary.pay_thickness
           ).toFixed(1)} m`}
         />
 
+        <Metric label="Pay-zone Gross" value={summary.gross_pay_thickness == null ? "N/A" : `${summary.gross_pay_thickness.toFixed(1)} m`} />
+        <Metric label="Pay-zone Net-to-Gross" value={summary.net_to_gross == null ? "N/A" : `${(summary.net_to_gross * 100).toFixed(1)}%`} />
       </div>
 
 
