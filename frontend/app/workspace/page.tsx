@@ -323,7 +323,7 @@ const handleDownloadPDF = async () => {
                 }}
               />
 
-          <ProjectShelf busy={uploadingWell || analyzingWell} restore={restore}
+          <ProjectShelf batchSettings={petroSettings} busy={uploadingWell || analyzingWell} restore={restore}
             snapshot={latest && !changed ? {result:latest, info:wellInfo, settings:lastSettings, baseline} : null}/>
         </aside>
         <div className="min-w-0 space-y-6">
