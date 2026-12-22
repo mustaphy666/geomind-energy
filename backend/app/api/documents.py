@@ -1,3 +1,5 @@
+from starlette.concurrency import run_in_threadpool
+from app.services.upload_limits import save_upload, validate_upload
 import os
 import uuid
 
@@ -31,6 +33,7 @@ async def upload_document(
             detail="Only PDF files are supported."
         )
 
+    validate_upload(file, ".pdf")
     _, vectors = document_services()
     from app.services.document_service import extract_text_from_pdf
     from app.services.chunking_service import chunk_text
@@ -45,10 +48,7 @@ async def upload_document(
         f"{document_id}.pdf"
     )
 
-    contents = await file.read()
-
-    with open(file_path, "wb") as buffer:
-        buffer.write(contents)
+    await run_in_threadpool(save_upload, file, file_path)
 
     try:
 
@@ -93,7 +93,7 @@ async def upload_document(
 
         raise HTTPException(
             status_code=500,
-            detail=str(e)
+            detail="Document processing failed."
         )
 
     return {
