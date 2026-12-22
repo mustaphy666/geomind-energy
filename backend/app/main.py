@@ -1,3 +1,5 @@
+import time
+from app.services import preview_policy as policy
 import hashlib
 import json
 import re
@@ -12,6 +14,7 @@ from app.api.chat import router as chat_router
 from app.api.welllogs import router as welllogs_router
 from app.api.petrophysics import router as petrophysics_router
 app = FastAPI(
+    lifespan=policy.lifespan,
     title="GeoMind AI",
     version="0.1.0"
 )
@@ -34,6 +37,9 @@ def accounts():
 
 
 USERS = accounts()
+app.state.private = bool(USERS)
+failed = policy.Window(int(os.getenv("GEOMIND_FAILED_PER_MINUTE", "10")))
+requests = policy.Window(int(os.getenv("GEOMIND_REQUESTS_PER_MINUTE", "60")))
 
 
 @app.middleware("http")
@@ -44,11 +50,26 @@ async def authorize(request: Request, call_next):
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
         account = USERS.get(hashlib.sha256(token.encode()).hexdigest())
         if not token or scheme.lower() != "bearer" or not account:
+            delay = failed.retry(request.client.host if request.client else "unknown", time.monotonic())
+            if delay:
+                return policy.throttle(delay)
             return JSONResponse({"detail": "Access key required"}, status_code=401,
                                 headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"})
+        delay = requests.retry(account, time.monotonic())
+        if delay:
+            return policy.throttle(delay)
         request.state.account = account
         request.state.log_dir = Path("private_logs") / account
-    response = await call_next(request)
+    folder = request.state.log_dir
+    if folder in policy.sweeping:
+        await policy.sweeping[folder].wait()
+    policy.active[folder] += 1
+    try:
+        response = await call_next(request)
+    finally:
+        policy.active[folder] -= 1
+        if not policy.active[folder]:
+            del policy.active[folder]
     response.headers["Cache-Control"] = "no-store"
     return response
 
