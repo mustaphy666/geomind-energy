@@ -10,7 +10,7 @@ export async function uploadDocument(
   formData.append("file", file);
 
 
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_URL}/documents/upload`,
     {
       method: "POST",
@@ -36,7 +36,7 @@ export async function chatWithDocument(
   question: string,
   documentId?: string
 ) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_URL}/chat`,
     {
       method: "POST",
@@ -64,7 +64,7 @@ export async function analyzeWell(
   wellId: string,
   settings: any
 ) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_URL}/petrophysics/analyze/${wellId}`,
     {
       method: "POST",
@@ -92,4 +92,23 @@ export async function analyzeWell(
   }
 
   return response.json();
+}
+let key = "";
+export function isPrivate() { return Boolean(key); }
+export async function session(token = "") {
+  const response = await fetch(API_URL+"/session", {
+    headers: token ? {Authorization: "Bearer "+token} : {},
+    cache:"no-store", redirect:"error"
+  });
+  if (response.status===401) return false;
+  if (!response.ok) throw Error("Connection failed");
+  const {account} = await response.json();
+  if (token && !account) throw Error("Private mode unavailable");
+  key = token;
+  return true;
+}
+export async function apiFetch(url:string, init:RequestInit={}) {
+  const headers = new Headers(init.headers);
+  if (key) headers.set("Authorization","Bearer "+key);
+  return fetch(url,{...init,headers,redirect:"error"});
 }

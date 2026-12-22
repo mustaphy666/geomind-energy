@@ -77,3 +77,5 @@ build/
 backend/qdrant_data/
 qdrant_data/
 well_logs/
+
+private_logs/

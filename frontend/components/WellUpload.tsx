@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload, FileChartColumn } from "lucide-react";
 
-import { API_URL } from "@/lib/api";
+import { API_URL, apiFetch } from "@/lib/api";
 
 interface WellUploadProps {
   disabled?: boolean;
@@ -72,7 +72,7 @@ export default function WellUpload({
       onUploading(true);
 
       const response =
-        await fetch(
+        await apiFetch(
           `${API_URL}/welllogs/upload`,
           {
             method: "POST",

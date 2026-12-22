@@ -1,12 +1,20 @@
 "use client";
 
-import { API_URL, analyzeWell } from "@/lib/api";
+import { isPrivate, API_URL, apiFetch, analyzeWell } from "@/lib/api";
 import { useRef, useEffect, useState } from "react";
 
 type Entry = { id: string; project: string; file: string; date: string; net: number };
 type Save = Entry & { snapshot: any };
 
+const temporary = new Map<string,Save>();
 async function access(mode: "list" | "save" | "open" | "remove", id = "", data?: Save) {
+  if (isPrivate()) {
+    if (mode==="list") return Array.from(temporary.values(), ({id,project,file,date,net})=>({id,project,file,date,net}));
+    if (mode==="open") return temporary.get(id)?.snapshot;
+    if (mode==="save" && data) temporary.set(id,data);
+    if (mode==="remove") temporary.delete(id);
+    return;
+  }
   const db = await new Promise<IDBDatabase>((resolve,reject) => {
     const request = indexedDB.open("geomind-local",1);
     request.onupgradeneeded = () => {
@@ -60,7 +68,7 @@ export default function ProjectShelf({snapshot,restore,busy,batchSettings}: {
           if (!/\.las$/i.test(file.name)) throw Error("Expected LAS");
           const body = new FormData();
           body.append("file",file);
-          const response = await fetch(API_URL + "/welllogs/upload",{method:"POST",body});
+          const response = await apiFetch(API_URL + "/welllogs/upload",{method:"POST",body});
           if (!response.ok) throw Error("Upload rejected");
           const info = await response.json();
           const result = await analyzeWell(info.well_id,settings);
@@ -146,7 +154,7 @@ export default function ProjectShelf({snapshot,restore,busy,batchSettings}: {
   }
   return <fieldset disabled={pending || busy} className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
     <h2 className="font-semibold">Projects &amp; wells</h2>
-    <p className="text-xs text-slate-400">Saving keeps measurements, results and baseline in this browser. Recalculation needs the original server log.</p>
+    <p className="text-xs text-slate-400">{isPrivate() ? "Private session. Saved evaluations clear on reload or sign out. Server files remain." : "Saving keeps results in this browser. Recalculation needs the original server log."}</p>
     <input aria-label="Project name" className="w-full rounded border border-white/20 p-2" value={project} onChange={e=>setProject(e.target.value)}/>
     <button className="w-full rounded bg-teal-200 p-2 font-semibold text-teal-950 disabled:opacity-40" disabled={!snapshot || !project.trim()} onClick={()=>act("save")}>Save evaluation</button>
     <label className="block rounded-lg border border-teal-300/30 p-3">

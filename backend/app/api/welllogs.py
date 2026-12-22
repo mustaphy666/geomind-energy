@@ -3,7 +3,7 @@ from app.services.upload_limits import save_upload, validate_upload
 import os
 import uuid
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import Request, APIRouter, UploadFile, File, HTTPException
 
 from app.services.welllog_service import (
     load_las_file,
@@ -19,22 +19,23 @@ router = APIRouter(
 )
 
 
-UPLOAD_DIR = "well_logs"
+
 
 
 
 
 @router.post("/upload")
 async def upload_las(
+    request: Request,
     file: UploadFile = File(...)
 ):
 
     validate_upload(file, ".las")
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    os.makedirs(request.state.log_dir, exist_ok=True)
     well_id = str(uuid.uuid4())
 
     file_path = os.path.join(
-        UPLOAD_DIR,
+        request.state.log_dir,
         f"{well_id}.las"
     )
 
