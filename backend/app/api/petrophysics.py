@@ -1,7 +1,7 @@
 from typing import Literal
 from hashlib import sha256
 import logging
-from pathlib import Path
+from fastapi import Request
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
@@ -66,8 +66,12 @@ async def interpretations(summary, zones):
 
 
 @router.post("/analyze/{well_id}")
-async def analyze_well(well_id: str, settings: PetrophysicsSettings):
-    file_path = Path("well_logs") / f"{well_id}.las"
+async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSettings):
+    if request.state.account and settings.include_ai:
+        raise HTTPException(403, "External AI is disabled in private mode.")
+    if not well_id.isascii() or not well_id.replace("-", "").replace("_", "").isalnum():
+        raise HTTPException(404, "Well log not found.")
+    file_path = request.state.log_dir / f"{well_id}.las"
     if not file_path.is_file():
         raise HTTPException(404, "Well log not found.")
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { session, isPrivate } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
 
 import {
   FileText,
@@ -20,7 +21,7 @@ import WellUpload from "@/components/WellUpload";
 import {
   uploadDocument,
   chatWithDocument,
-  API_URL, analyzeWell,      
+  API_URL, apiFetch, analyzeWell,      
 } from "@/lib/api";
 import PetrophysicsSettings from "@/components/PetrophysicsSettings";
 import FormationInterpretation from "@/components/FormationInterpretation";
@@ -35,6 +36,33 @@ import DataQualityCard
 import FormationReport
   from "@/components/FormationReport";
 export default function Workspace() {
+  const [state,set] = useState("Checking connection…");
+  const [busy,wait] = useState(true);
+  async function enter(token="") {
+    wait(true);
+    try { set(await session(token) ? "" : token ? "Invalid access key" : "Private workspace"); }
+    catch { set("Cannot connect. Check the server and retry."); }
+    finally { wait(false); }
+  }
+  useEffect(()=>{ void enter(); },[]);
+  if (!state) return <Workbench/>;
+  return <main className="min-h-screen bg-[#152529] px-6 py-24 text-white">
+    <form className="mx-auto max-w-sm space-y-5" onSubmit={e=>{
+      e.preventDefault();
+      const input = e.currentTarget.elements.namedItem("key") as HTMLInputElement;
+      void enter(input.value.trim());
+      input.value="";
+    }}>
+      <Link href="/">GeoMind Energy</Link>
+      <h1 role="status" className="text-2xl">{state}</h1>
+      {!busy && <><label className="block">Access key
+        <input name="key" type="password" autoComplete="off" className="mt-2 w-full border p-3"/>
+      </label><button className="bg-teal-200 px-5 py-3 text-teal-950">Continue</button></>}
+    </form>
+  </main>;
+}
+
+function Workbench() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<any[]>([]);
@@ -206,7 +234,7 @@ const handleDownloadPDF = async () => {
 
   try {
 
-    const response = await fetch(
+    const response = await apiFetch(
       API_URL + "/petrophysics/report/pdf",
       {
         method: "POST",
@@ -270,7 +298,7 @@ const handleDownloadPDF = async () => {
       if (!sample.ok) throw Error("Demo file unavailable");
       const body = new FormData();
       body.append("file", await sample.blob(), "Demo01_m.las");
-      const response = await fetch(API_URL + "/welllogs/upload", {method:"POST",body});
+      const response = await apiFetch(API_URL + "/welllogs/upload", {method:"POST",body});
       if (!response.ok) throw Error("Demo upload failed");
       const info = await response.json();
       const settings = {...petroSettings,include_ai:false};
@@ -308,7 +336,7 @@ const handleDownloadPDF = async () => {
         <nav className="flex flex-wrap gap-5 text-sm text-slate-200">
           <a href="#projects">Wells</a><a href="#evaluation">Evaluation</a>
           {formationSummary && <><a href="#lab">Interpretation Lab</a><a href="#logs">Well logs</a><a href="#report">Report</a></>}
-        </nav>
+        {isPrivate() && <button onClick={()=>window.location.reload()}>Sign out</button>}</nav>
       </header>
       <div className="mx-auto grid items-start gap-5 px-4 py-5 lg:grid-cols-[275px_minmax(0,1fr)]">
         <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-auto">
@@ -571,7 +599,7 @@ const handleDownloadPDF = async () => {
 )}
 
           </div>
-          <details className="border-t border-white/10 pt-4">
+          {!isPrivate() && <details className="border-t border-white/10 pt-4">
             <summary className="cursor-pointer text-slate-300">Document assistant · Optional services</summary>
             <div className="flex flex-wrap">
       {/* Sidebar */}
@@ -852,7 +880,7 @@ const handleDownloadPDF = async () => {
       </section>
 
             </div>
-          </details>
+          </details>}
         </div>
       </div>
     </main>

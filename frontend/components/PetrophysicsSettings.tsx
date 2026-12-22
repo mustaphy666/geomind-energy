@@ -270,12 +270,12 @@ export default function PetrophysicsSettings({
           onChange={(value) => update("max_gap_m", value)} />
       </div>
 
-      <label className="flex items-start gap-2 text-sm">
+      {isPrivate() ? <p>External AI is disabled in private mode.</p> : <label className="flex items-start gap-2 text-sm">
         <input className="mt-1" type="checkbox" checked={settings.include_ai}
           onChange={(e) => setSettings({...settings, include_ai: e.target.checked})} />
         Include optional AI interpretation. Sends the well ID, interval data and summary to Gemini
         and may incur charges.
-      </label>
+      </label>}
     </fieldset>
   );
 }
@@ -324,3 +324,5 @@ function SettingInput({
     </label>
   );
 }
+
+import { isPrivate } from "@/lib/api";
