@@ -427,3 +427,11 @@ The quality of the final interpretation also depends on the quality, completenes
 **Status:** Active Portfolio Project
 
 The core formation-evaluation workflow, AI-assisted interpretation, and automated reporting pipeline have been implemented.
+
+## Preview a production build
+
+With the CPU backend running, use Node 22 in frontend. Run npm ci, npm run build and npm start. Choose **Try the demo → Run sample well**. The synthetic LAS uses the regular API with AI disabled. Expect two intervals and 6 m net pay.
+
+Set NEXT_PUBLIC_API_URL before building the frontend (default http://localhost:8000). Set GEOMIND_FRONTEND_ORIGINS before starting FastAPI to a comma-separated list of exact browser origins (default http://localhost:3000). Use HTTPS for hosted services. These values are public configuration. Keep keys server-side.
+
+Keep previews private until upload limits, access controls and data retention have been reviewed. CORS alone does not authenticate users.

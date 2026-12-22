@@ -20,7 +20,7 @@ import WellUpload from "@/components/WellUpload";
 import {
   uploadDocument,
   chatWithDocument,
-  analyzeWell,      
+  API_URL, analyzeWell,      
 } from "@/lib/api";
 import PetrophysicsSettings from "@/components/PetrophysicsSettings";
 import FormationInterpretation from "@/components/FormationInterpretation";
@@ -207,7 +207,7 @@ const handleDownloadPDF = async () => {
   try {
 
     const response = await fetch(
-      "http://localhost:8000/petrophysics/report/pdf",
+      API_URL + "/petrophysics/report/pdf",
       {
         method: "POST",
 
@@ -261,6 +261,25 @@ const handleDownloadPDF = async () => {
 };
 
 
+  const [demoError, setDemoError] = useState("");
+  async function demo() {
+    setDemoError("");
+    setAnalyzingWell(true);
+    try {
+      const sample = await fetch("/Demo01_m.las");
+      if (!sample.ok) throw Error("Demo file unavailable");
+      const body = new FormData();
+      body.append("file", await sample.blob(), "Demo01_m.las");
+      const response = await fetch(API_URL + "/welllogs/upload", {method:"POST",body});
+      if (!response.ok) throw Error("Demo upload failed");
+      const info = await response.json();
+      const settings = {...petroSettings,include_ai:false};
+      const result = await analyzeWell(info.well_id,settings);
+      restore({info,result,settings,baseline:null});
+    } catch (e) {
+      setDemoError("Could not run demo. Check the API connection and retry.");
+    } finally { setAnalyzingWell(false); }
+  }
   const [latest, setLatest] = useState<any>(null);
   function applyResult(result: any, settings: typeof petroSettings) {
     setLatest(result);
@@ -293,6 +312,14 @@ const handleDownloadPDF = async () => {
       </header>
       <div className="mx-auto grid max-w-[1500px] items-start gap-6 px-5 py-7 lg:grid-cols-[290px_minmax(0,1fr)]">
         <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-20 lg:max-h-[85vh] lg:overflow-auto">
+          {!wellInfo && <section id="demo" className="scroll-mt-24 rounded-xl border border-teal-300/30 bg-teal-950 p-4">
+            <h2 className="font-semibold">Explore a synthetic well</h2>
+            <p className="my-2 text-sm text-teal-100">Find two separate 3 m pay intervals. Then lower Max Sw to 0.50 and rerun to see what changes.</p>
+            <button disabled={analyzingWell || uploadingWell} className="rounded-lg bg-teal-200 px-4 py-2 font-semibold text-teal-950 disabled:opacity-50" onClick={demo}>
+              {analyzingWell ? "Evaluating…" : "Run sample well"}
+            </button>
+            {demoError && <p role="alert">{demoError}</p>}
+          </section>}
               <WellUpload
                 disabled={analyzingWell}
                 onUploading={setUploadingWell}

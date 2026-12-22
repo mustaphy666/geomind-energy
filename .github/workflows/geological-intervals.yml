@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
+      NEXT_PUBLIC_API_URL: 'http://127.0.0.1:8000/'
+      GEOMIND_FRONTEND_ORIGINS: 'http://localhost:3000/'
       NEXT_TELEMETRY_DISABLED: '1'
     defaults:
       run:
@@ -53,11 +55,15 @@ jobs:
         run: |
           ./node_modules/.bin/next typegen
           ./node_modules/.bin/tsc --noEmit
+      - name: Build production workspace
+        run: |
+          cmp public/Demo01_m.las ../backend/tests/fixtures/Demo01_m.las
+          npm run build
       - name: Check metre and foot logs in Chrome
         run: |
           (cd ../backend && exec python -m uvicorn app.main:app --host 127.0.0.1) > /tmp/api.log 2>&1 &
           api=$!
-          ./node_modules/.bin/next dev --hostname 127.0.0.1 > /tmp/workspace.log 2>&1 &
+          ./node_modules/.bin/next start --hostname 127.0.0.1 > /tmp/workspace.log 2>&1 &
           ui=$!
           trap 'kill "$ui" "$api" 2>/dev/null || true' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:8000/ >/dev/null

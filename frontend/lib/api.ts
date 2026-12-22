@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:8000";
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8000").replace(/\/+$/, "");
 
 
 export async function uploadDocument(
