@@ -142,4 +142,26 @@ if __name__ == "__main__":
         page.get_by_role("button", name="Clear selection").click()
         expect(ref).not_to_be_checked()
         print("PASS multi-well ranking, mixed units, settings warning and duplicate protection")
+        page.get_by_label("Project name").fill("Batch")
+        files = page.get_by_label("Bulk LAS files")
+        metre = FIXTURES / "Demo01_m.las"
+        feet = FIXTURES / "Demo01_ft.las"
+        files.set_input_files([metre] * 7)
+        expect(page.get_by_text("Select at most six files per batch.")).to_be_visible()
+        files.set_input_files([metre, Path(__file__).resolve(), metre, feet])
+        expect(page.get_by_text("Saved 2 of 4 evaluations")).to_be_visible()
+        expect(page.get_by_text("check_workspace.py · Expected LAS")).to_be_visible()
+        expect(page.get_by_text("Demo01_m.las · Duplicate in batch")).to_be_visible()
+        compare.click()
+        expect(dialog.locator("article")).to_have_count(2)
+        previous = None
+        for curve in ["GR", "POROSITY", "SW"]:
+            dialog.get_by_label("Shared curve").select_option(curve)
+            lines = dialog.locator(f'path[data-curve="{curve}"]')
+            expect(lines).to_have_count(2)
+            paths = [line.get_attribute("d") for line in lines.all()]
+            assert all(path and path.count("L") == 12 for path in paths), paths
+            assert paths[0] == paths[1] and paths[0] != previous, paths
+            previous = paths[0]
+        print("PASS bulk LAS limit, partial success, duplicate protection and mixed-unit curve alignment")
         browser.close()
