@@ -128,3 +128,24 @@
     @apply font-sans;
   }
 }
+@media screen {
+  .workbench {
+    color-scheme: dark;
+    font-variant-numeric: tabular-nums;
+    --color-gray-500: #adbcbf;
+    --color-teal-200: #b5dfcf;
+    --color-teal-300: #92cbbb;
+    --radius-xl: 5px;
+    --radius-2xl: 5px;
+    --radius-lg: 4px;
+  }
+  .workbench nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
+  .workbench button:enabled { cursor: pointer; }
+  .workbench input:focus-visible, .workbench button:focus-visible, .workbench select:focus-visible {
+    outline: 2px solid #eaa46c;
+    outline-offset: 2px;
+  }
+  .workbench #projects { scrollbar-width: thin; }
+  .workbench #evaluation h1 { font-family: Georgia, serif; }
+  .workbench #logs { margin-inline: -0.5rem; }
+}

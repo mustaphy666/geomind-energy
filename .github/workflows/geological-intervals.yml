@@ -72,3 +72,9 @@ jobs:
       - name: Show server diagnostics on failure
         if: failure()
         run: tail -n 100 /tmp/api.log /tmp/workspace.log || true
+      - name: Save synthetic preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: geomind-preview
+          path: /tmp/views/*.png
+          retention-days: 7
