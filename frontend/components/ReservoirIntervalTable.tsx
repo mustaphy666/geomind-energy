@@ -1,5 +1,7 @@
 "use client";
 
+import { lengthLabel, percent } from "../lib/measurements";
+
 import {
   Layers3,
 } from "lucide-react";
@@ -84,7 +86,7 @@ export default function ReservoirIntervalTable({
                 py-3
                 text-left
               ">
-                Zone
+                Interval
               </th>
 
               <th className="
@@ -156,15 +158,15 @@ export default function ReservoirIntervalTable({
                 >
 
                   <td className="px-5 py-4">
-                    Zone {index + 1}
+                    Interval {interval.interval_id}
                   </td>
 
                   <td className="px-5 py-4">
-                    {interval.top} ft
+                    {lengthLabel(interval.top, interval.depth_unit)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {interval.base} ft
+                    {lengthLabel(interval.base, interval.depth_unit)}
                   </td>
 
                   <td className="
@@ -172,19 +174,19 @@ export default function ReservoirIntervalTable({
                     py-4
                     font-medium
                   ">
-                    {interval.gross_thickness} ft
+                    {lengthLabel(interval.gross_thickness, interval.thickness_unit)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_vsh * 100).toFixed(1)}%
+                    {percent(interval.average_vsh)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_porosity * 100).toFixed(1)}%
+                    {percent(interval.average_porosity)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(interval.average_sw * 100).toFixed(1)}%
+                    {percent(interval.average_sw)}
                   </td>
 
                 </tr>

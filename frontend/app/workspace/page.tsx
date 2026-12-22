@@ -10,6 +10,11 @@ import {
   Sparkles,
   Download
 } from "lucide-react";
+import { lengthLabel } from "@/lib/measurements";
+import InterpretationLab from "@/components/InterpretationLab";
+import Link from "next/link";
+import ProjectShelf from "@/components/ProjectShelf";
+import Crossplots from "@/components/Crossplots";
 import WellLogViewer from "@/components/WellLogViewer";
 import WellUpload from "@/components/WellUpload";
 import {
@@ -68,6 +73,11 @@ export default function Workspace() {
   
   const [petroSettings, setPetroSettings] =
   useState({
+    vsh_model: "linear",
+    porosity_basis: "total",
+    sw_model: "archie",
+    phi_sh: null as number | null,
+    r_sh: null as number | null,
     gr_clean: 20,
     gr_shale: 120,
 
@@ -83,7 +93,20 @@ export default function Workspace() {
     vsh_cutoff: 0.40,
     porosity_cutoff: 0.10,
     sw_cutoff: 0.60,
+    min_thickness: 2,
+    max_gap_m: 0,
+    rt_curve: "RT",
+    nphi_curve: null as string | null,
+    include_ai: false,
   });
+
+  const [baseline, setBaseline] = useState<any>(null);
+  const [lastSettings, setLastSettings] = useState<typeof petroSettings | null>(null);
+  const [uploadingWell, setUploadingWell] = useState(false);
+  const changed = lastSettings && Object.entries(lastSettings).some(
+    ([key, value]) => key !== "include_ai" && value !== petroSettings[key as keyof typeof petroSettings]
+  );
+
 async function handleUpload(
   event: React.ChangeEvent<HTMLInputElement>
 ) {
@@ -161,75 +184,20 @@ async function handleAsk() {
   }
 }
 async function handleWellAnalysis() {
-
-  if (!wellId) return;
-
+  if (!wellId || uploadingWell || analyzingWell) return;
+  setAnalyzingWell(true);
   try {
-
-    setAnalyzingWell(true);
-
-    const result =
-      await analyzeWell(
-        wellId,
-        petroSettings
-      );
-
-    console.log(
-      "Petrophysical analysis:",
-      result
-    );
-
-    
-    setFormationSummary(
-  result.summary
-);
-        setZones(
-  result.zones || []
-);
-    
-
-    setReservoirIntervals(
-  Array.isArray(result.reservoir_intervals) 
-    ? result.reservoir_intervals 
-    : result.reservoir_intervals?.reservoir || []
-); 
-    setReservoirQuality(
-  result.reservoir_quality || []
-);
-    setDataQuality(
-    result.data_quality || null
-);
-    setReport(
-  result.report || null
-);
-    setPayIntervals(
-  Array.isArray(result.pay_intervals) 
-    ? result.pay_intervals 
-    : result.pay_intervals?.pay || []
-);
-    setAiInterpretation(
-  result.interpretation
-);
-    setWellData(
-      result.data
-    );
-
+    const result = await analyzeWell(wellId, petroSettings);
+    applyResult(result, petroSettings);
   } catch (error) {
-
-    console.error(error);
-
-    alert(
-      error instanceof Error
-        ? error.message
-        : "Well analysis failed"
-    );
-
+    alert(error instanceof Error ? error.message : "Well analysis failed");
   } finally {
-
     setAnalyzingWell(false);
-
+    // Every external interpretation needs a fresh opt-in.
+    setPetroSettings((s) => ({ ...s, include_ai: false }));
   }
 }
+
 const handleDownloadPDF = async () => {
 
   if (!report) {
@@ -239,7 +207,7 @@ const handleDownloadPDF = async () => {
   try {
 
     const response = await fetch(
-      "http://127.0.0.1:8000/petrophysics/report/pdf",
+      "http://localhost:8000/petrophysics/report/pdf",
       {
         method: "POST",
 
@@ -292,9 +260,291 @@ const handleDownloadPDF = async () => {
   }
 };
 
-  return (
-    <main className="min-h-screen bg-black text-white flex">
 
+  const [latest, setLatest] = useState<any>(null);
+  function applyResult(result: any, settings: typeof petroSettings) {
+    setLatest(result);
+    setLastSettings({...settings, include_ai:false});
+    setFormationSummary(result.summary);
+    setZones(result.zones || []);
+    setReservoirIntervals(result.reservoir_intervals || []);
+    setReservoirQuality(result.reservoir_quality || []);
+    setDataQuality(result.data_quality || null);
+    setReport(result.report || null);
+    setPayIntervals(result.pay_intervals?.pay || []);
+    setAiInterpretation(result.interpretation);
+    setWellData(result.data);
+  }
+  function restore(value:any) {
+    setWellInfo(value.info);
+    setWellId(value.info.well_id);
+    setPetroSettings({...value.settings, include_ai:false});
+    setBaseline(value.baseline);
+    applyResult(value.result,value.settings);
+  }
+  return (
+    <main className="min-h-screen bg-[#071719] text-white">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#071719] px-6 py-4">
+        <Link href="/" className="font-semibold text-teal-200">GeoMind Energy</Link>
+        <nav className="flex flex-wrap gap-5 text-sm text-slate-200">
+          <a href="#projects">Projects</a><a href="#evaluation">Evaluation</a>
+          {formationSummary && <><a href="#lab">Interpretation Lab</a><a href="#logs">Well logs</a><a href="#report">Report</a></>}
+        </nav>
+      </header>
+      <div className="mx-auto grid max-w-[1500px] items-start gap-6 px-5 py-7 lg:grid-cols-[290px_minmax(0,1fr)]">
+        <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-20 lg:max-h-[85vh] lg:overflow-auto">
+              <WellUpload
+                disabled={analyzingWell}
+                onUploading={setUploadingWell}
+                onUploaded={(result) => {
+
+
+
+                    setWellId(
+                    result.well_id
+                    );
+                    setWellInfo(result);
+                    setLatest(null);
+                    setPetroSettings((s) => ({
+                      ...s, include_ai: false, rt_curve: "RT", nphi_curve: null,
+                    }));
+                    setBaseline(null);
+                    setLastSettings(null);
+                    setFormationSummary(null);
+                    setWellData([]);
+                    setPayIntervals([]);
+                    setReservoirIntervals([]);
+                    setReservoirQuality([]);
+                    setZones([]);
+                    setReport(null);
+                    setDataQuality(null);
+                    setAiInterpretation("");
+
+                }}
+              />
+
+          <ProjectShelf busy={uploadingWell || analyzingWell} restore={restore}
+            snapshot={latest && !changed ? {result:latest, info:wellInfo, settings:lastSettings, baseline} : null}/>
+        </aside>
+        <div className="min-w-0 space-y-6">
+          <section id="evaluation" className="scroll-mt-28">
+            <p className="text-xs uppercase tracking-widest text-teal-300">Single well · Measured depth</p>
+            <h1 className="mt-2 text-3xl font-semibold">Formation evaluation</h1>
+            {!wellInfo && <div className="my-7 rounded-2xl border border-dashed border-teal-200/30 p-10">
+              <h2 className="mb-3 text-xl">Start with a LAS log</h2>
+              <p className="max-w-xl text-slate-300">Upload a well or restore a saved evaluation. Check the curve units, run the calculation and save a baseline to compare cutoffs.</p>
+              <p className="mt-5 text-sm text-teal-200">Use authorised data only. Uploaded files remain on the local server.</p>
+            </div>}
+              {wellInfo && (
+  <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4">
+
+    <div className="flex items-center gap-3 mb-4">
+
+      <FileText size={18} />
+
+      <div>
+        <p className="text-sm font-medium">
+          {wellInfo.filename}
+        </p>
+
+        <p className="text-xs text-gray-500">
+          Well uploaded successfully
+        </p>
+      </div>
+
+    </div>
+
+
+    <div className="grid grid-cols-2 gap-3 text-xs">
+
+      <div>
+        <p className="text-gray-500">
+          Well
+        </p>
+
+        <p>
+          {wellInfo.metadata?.well_name || "Unknown"}
+        </p>
+      </div>
+
+
+      <div>
+        <p className="text-gray-500">
+          Curves
+        </p>
+
+        <p>
+          {wellInfo.metadata?.curve_count || 0}
+        </p>
+      </div>
+
+
+      <div>
+        <p className="text-gray-500">
+          Start Depth
+        </p>
+
+        <p>
+          {lengthLabel(wellInfo.metadata?.start_depth, wellInfo.metadata?.depth_unit)}
+        </p>
+      </div>
+
+
+      <div>
+        <p className="text-gray-500">
+          End Depth
+        </p>
+
+        <p>
+          {lengthLabel(wellInfo.metadata?.end_depth, wellInfo.metadata?.depth_unit)}
+        </p>
+      </div>
+
+    </div>
+
+
+    <div className="mt-4">
+
+      <p className="text-xs text-gray-500 mb-2">
+        Available Curves
+      </p>
+
+      <div className="flex flex-wrap gap-2">
+
+        {wellInfo.curves?.map(
+                (curve: any) => (
+
+                    <span
+                    key={curve.mnemonic}
+                    className="
+                        rounded-lg
+                        border
+                        border-white/10
+                        bg-white/5
+                        px-2
+                        py-1
+                        text-xs
+                    "
+                    >
+                    {curve.mnemonic}
+                    </span>
+
+                )
+                )}
+
+            </div>
+
+            </div>
+
+        </div>
+        )}
+                {wellInfo && (
+  <div className="mt-6">
+
+    <PetrophysicsSettings
+      settings={petroSettings}
+      setSettings={setPetroSettings}
+      curves={wellInfo.curves}
+      analyzing={analyzingWell}
+    />
+
+  </div>
+)}
+              {wellInfo && (
+                <button
+                    onClick={handleWellAnalysis}
+                    disabled={analyzingWell || uploadingWell}
+                    className="
+                    mt-4
+                    w-full
+                    rounded-xl
+                    bg-white
+                    px-4
+                    py-3
+                    text-sm
+                    font-medium
+                    text-black
+                    transition
+                    hover:bg-gray-200
+                    disabled:opacity-50
+                    "
+                >
+                    {analyzingWell
+                    ? "Analyzing Well..."
+                    : "Run Formation Evaluation"}
+                </button>
+                )}
+                {changed && (
+                  <p role="status" className="mt-4 text-sm text-amber-300">
+                    Settings changed. Results and PDF still show the last successful evaluation.
+                  </p>
+                )}
+                 {formationSummary && (
+  <FormationInterpretation
+    summary={formationSummary}
+    interpretation={aiInterpretation}
+  />
+)}
+
+          </section>
+          <div id="lab" className="scroll-mt-28">
+                {formationSummary && (
+                  <InterpretationLab a={baseline} save={setBaseline} dirty={Boolean(changed || analyzingWell || uploadingWell)}
+                    b={{summary: formationSummary, rows: wellData}} />
+                )}
+
+          </div>
+          {formationSummary && <Crossplots rows={wellData} summary={formationSummary}/>}
+          <div id="logs" className="scroll-mt-28">
+                {wellData.length > 0 && (
+                <div className="mt-8">
+                    <WellLogViewer
+                    data={wellData}
+                    baseline={baseline?.summary.source_sha256 === formationSummary.source_sha256 ? baseline.rows : undefined}
+                    depthUnit={formationSummary.depth_unit}
+                    />
+                </div>
+                )}
+
+          </div>
+                {dataQuality && (
+  <DataQualityCard
+    report={dataQuality}
+  />
+)}
+                {zones.length > 0 && (
+  <ZoneTable
+    zones={zones}
+  />
+)}
+                {reservoirIntervals.length > 0 && (
+  <ReservoirIntervalTable
+    intervals={Array.isArray(reservoirIntervals) ? reservoirIntervals : []}
+  />
+)}
+                {reservoirQuality.length > 0 && (
+  <ReservoirQuality
+    intervals={reservoirQuality}
+  />
+)}
+                {wellData.length > 0 && (
+  <PayIntervalTable
+    intervals={Array.isArray(payIntervals) ? payIntervals : []}
+  />
+)}
+
+          <div id="report" className="scroll-mt-28">
+                {report && (
+  <FormationReport
+    report={report}
+    onDownloadPDF={handleDownloadPDF}
+  />
+)}
+
+          </div>
+          <details className="border-t border-white/10 pt-4">
+            <summary className="cursor-pointer text-slate-300">Document assistant · Optional services</summary>
+            <div className="flex flex-wrap">
       {/* Sidebar */}
       <aside className="w-72 border-r border-white/10 p-5 flex flex-col">
 
@@ -564,281 +814,6 @@ const handleDownloadPDF = async () => {
               >
                 <Send size={17} />
               </button>
-               
-              <WellUpload
-                onUploaded={(result) => {
-
-                    console.log(
-                    "Well uploaded:",
-                    result
-                    );
-
-                    setWellId(
-                    result.well_id
-                    );
-                    setWellInfo(result);
-
-                }}
-              />
-              {wellInfo && (
-  <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4">
-
-    <div className="flex items-center gap-3 mb-4">
-
-      <FileText size={18} />
-
-      <div>
-        <p className="text-sm font-medium">
-          {wellInfo.filename}
-        </p>
-
-        <p className="text-xs text-gray-500">
-          Well uploaded successfully
-        </p>
-      </div>
-
-    </div>
-
-
-    <div className="grid grid-cols-2 gap-3 text-xs">
-
-      <div>
-        <p className="text-gray-500">
-          Well
-        </p>
-
-        <p>
-          {wellInfo.metadata?.well_name || "Unknown"}
-        </p>
-      </div>
-
-
-      <div>
-        <p className="text-gray-500">
-          Curves
-        </p>
-
-        <p>
-          {wellInfo.metadata?.curve_count || 0}
-        </p>
-      </div>
-
-
-      <div>
-        <p className="text-gray-500">
-          Start Depth
-        </p>
-
-        <p>
-          {wellInfo.metadata?.start_depth}
-        </p>
-      </div>
-
-
-      <div>
-        <p className="text-gray-500">
-          End Depth
-        </p>
-
-        <p>
-          {wellInfo.metadata?.end_depth}
-        </p>
-      </div>
-
-    </div>
-
-
-    <div className="mt-4">
-
-      <p className="text-xs text-gray-500 mb-2">
-        Available Curves
-      </p>
-
-      <div className="flex flex-wrap gap-2">
-
-        {wellInfo.curves?.map(
-                (curve: any) => (
-
-                    <span
-                    key={curve.mnemonic}
-                    className="
-                        rounded-lg
-                        border
-                        border-white/10
-                        bg-white/5
-                        px-2
-                        py-1
-                        text-xs
-                    "
-                    >
-                    {curve.mnemonic}
-                    </span>
-
-                )
-                )}
-
-            </div>
-
-            </div>
-
-        </div>
-        )}
-              {wellData.length > 0 && (
-                <div className="mt-8">
-
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Vshale
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.VSH || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Porosity
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.POROSITY || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Avg. Water Saturation
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {(
-                            wellData.reduce(
-                            (sum, row) =>
-                                sum + (row.SW || 0),
-                            0
-                            ) / wellData.length * 100
-                        ).toFixed(1)}%
-                        </p>
-                    </div>
-
-
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-                        <p className="text-xs text-gray-500">
-                        Pay Points
-                        </p>
-
-                        <p className="mt-2 text-2xl font-semibold">
-                        {
-                            wellData.filter(
-                            (row) => row.PAY
-                            ).length
-                        }
-                        </p>
-                    </div>
-
-                    </div>
-
-                </div>
-                )}
-                {wellInfo && (
-  <div className="mt-6">
-
-    <PetrophysicsSettings
-      settings={petroSettings}
-      setSettings={setPetroSettings}
-      onAnalyze={handleWellAnalysis}
-      analyzing={analyzingWell}
-    />
-
-  </div>
-)}
-              {wellInfo && (
-                <button
-                    onClick={handleWellAnalysis}
-                    disabled={analyzingWell}
-                    className="
-                    mt-4
-                    w-full
-                    rounded-xl
-                    bg-white
-                    px-4
-                    py-3
-                    text-sm
-                    font-medium
-                    text-black
-                    transition
-                    hover:bg-gray-200
-                    disabled:opacity-50
-                    "
-                >
-                    {analyzingWell
-                    ? "Analyzing Well..."
-                    : "Run Formation Evaluation"}
-                </button>
-                )}
-                {dataQuality && (
-  <DataQualityCard
-    report={dataQuality}
-  />
-)}
-                {zones.length > 0 && (
-  <ZoneTable
-    zones={zones}
-  />
-)}
-                {reservoirIntervals.length > 0 && (
-  <ReservoirIntervalTable
-    intervals={Array.isArray(reservoirIntervals) ? reservoirIntervals : []}
-  />
-)}
-                {reservoirQuality.length > 0 && (
-  <ReservoirQuality
-    intervals={reservoirQuality}
-  />
-)}
-                {wellData.length > 0 && (
-  <PayIntervalTable
-    intervals={Array.isArray(payIntervals) ? payIntervals : []}
-  />
-)}
-                 {formationSummary && (
-  <FormationInterpretation
-    summary={formationSummary}
-    interpretation={aiInterpretation}
-  />
-)}
-                {report && (
-  <FormationReport
-    report={report}
-    onDownloadPDF={handleDownloadPDF}
-  />
-)}
-                {wellData.length > 0 && (
-                <div className="mt-8">
-                    <WellLogViewer
-                    data={wellData}
-                    />
-                </div>
-                )}
-                
-              
             </div>
 
           </div>
@@ -847,6 +822,10 @@ const handleDownloadPDF = async () => {
 
       </section>
 
+            </div>
+          </details>
+        </div>
+      </div>
     </main>
   );
 }

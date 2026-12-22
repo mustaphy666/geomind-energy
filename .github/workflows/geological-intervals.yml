@@ -1,0 +1,68 @@
+name: Geological interval offline tests
+on:
+  push:
+    branches: [fix/geological-interval-calculations]
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/geological-intervals.yml'
+permissions:
+  contents: read
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - name: Test services, API and PDFs without network access
+        run: python -m pytest -q --disable-socket --allow-unix-socket tests
+
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install CPU backend and headless browser driver
+        run: python -m pip install -r ../backend/requirements-test.txt playwright==1.55.0
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check workspace types
+        run: |
+          ./node_modules/.bin/next typegen
+          ./node_modules/.bin/tsc --noEmit
+      - name: Check metre and foot logs in Chrome
+        run: |
+          (cd ../backend && exec python -m uvicorn app.main:app --host 127.0.0.1) > /tmp/api.log 2>&1 &
+          api=$!
+          ./node_modules/.bin/next dev --hostname 127.0.0.1 > /tmp/workspace.log 2>&1 &
+          ui=$!
+          trap 'kill "$ui" "$api" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:8000/ >/dev/null
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/workspace >/dev/null
+          python tests/check_workspace.py
+      - name: Show server diagnostics on failure
+        if: failure()
+        run: tail -n 100 /tmp/api.log /tmp/workspace.log || true

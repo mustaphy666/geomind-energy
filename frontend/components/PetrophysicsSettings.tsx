@@ -3,16 +3,24 @@
 interface PetrophysicsSettingsProps {
   settings: any;
   setSettings: (settings: any) => void;
-  onAnalyze: () => void;
+  curves: { mnemonic: string; unit: string }[];
   analyzing: boolean;
 }
 
 export default function PetrophysicsSettings({
   settings,
   setSettings,
-  onAnalyze,
+  curves,
   analyzing,
 }: PetrophysicsSettingsProps) {
+
+  const resistivity = curves.some(c => c.mnemonic === "RT")
+    ? curves.filter(c => c.mnemonic === "RT")
+    : curves.filter(c => /^ohm[. *-]?m$/i.test(c.unit.trim()));
+  const neutron = curves.filter(c =>
+    ["%", "percent", "pu", "p.u.", "v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"]
+      .includes(c.unit.trim().toLowerCase())
+  );
 
   function update(
     key: string,
@@ -25,7 +33,7 @@ export default function PetrophysicsSettings({
   }
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+    <fieldset disabled={analyzing} className="rounded-2xl border border-white/10 bg-white/5 p-5">
 
       <div className="mb-5">
         <h3 className="font-medium">
@@ -38,6 +46,66 @@ export default function PetrophysicsSettings({
       </div>
 
 
+      <div className="mb-6 grid gap-3 md:grid-cols-2">
+        <label className="text-sm">
+          Resistivity curve (ohm m)
+          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
+            value={settings.rt_curve}
+            onChange={(e) => setSettings({...settings, rt_curve: e.target.value})}>
+            {!curves.some(c => c.mnemonic === "RT") &&
+              <option value="RT" disabled>Select a resistivity curve</option>}
+            {resistivity.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
+          </select>
+        </label>
+        <label className="text-sm">
+          Neutron porosity
+          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
+            value={settings.nphi_curve ?? ""}
+            onChange={(e) => setSettings({...settings, nphi_curve: e.target.value || null})}>
+            <option value="">{curves.some(c => c.mnemonic === "NPHI") ? "NPHI (default)" : "Density only"}</option>
+            {!curves.some(c => c.mnemonic === "NPHI") &&
+              neutron.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-6 grid gap-4 text-sm sm:grid-cols-2">
+        <label>Shale model
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.vsh_model ?? "linear"}
+            onChange={e => setSettings({...settings, vsh_model:e.target.value})}>
+            <option value="linear">Linear GR</option>
+            <option value="larionov_older">Larionov · older rocks</option>
+          </select>
+        </label>
+        <label>Saturation model
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.sw_model ?? "archie"}
+            onChange={e => setSettings({...settings, sw_model:e.target.value,
+              porosity_basis:e.target.value === "indonesia" ? "effective" : settings.porosity_basis})}>
+            <option value="archie">Archie</option>
+            <option value="indonesia">Indonesia · shaly sands</option>
+          </select>
+        </label>
+        <label>Porosity basis
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.porosity_basis ?? "total"}
+            disabled={settings.sw_model === "indonesia"}
+            onChange={e => setSettings({...settings, porosity_basis:e.target.value})}>
+            <option value="total">Total estimate</option>
+            <option value="effective">Effective estimate</option>
+          </select>
+        </label>
+        {settings.porosity_basis === "effective" && <label>Shale porosity (fraction)
+          <input className="block w-full rounded bg-neutral-900 p-2" type="number" step="0.01" min="0" max="1"
+            value={settings.phi_sh ?? ""} onChange={e => setSettings({...settings, phi_sh:e.target.value === "" ? null : Number(e.target.value)})}/>
+        </label>}
+        {settings.sw_model === "indonesia" && <label>Shale resistivity (ohm m)
+          <input className="block w-full rounded bg-neutral-900 p-2" type="number" step="any"
+            value={settings.r_sh ?? ""} onChange={e => setSettings({...settings,r_sh:e.target.value === "" ? null : Number(e.target.value)})}/>
+        </label>}
+        <p className="text-amber-200 sm:col-span-2">
+          {settings.sw_model === "indonesia" ? "Indonesia requires local shale parameters and selects effective porosity." : "Use Archie where shale conductivity is negligible."}
+          {" "}The selected porosity drives saturation, cutoffs and quality scores.
+        </p>
+      </div>
       {/* Gamma Ray */}
 
       <div className="mb-6">
@@ -195,7 +263,20 @@ export default function PetrophysicsSettings({
       </div>
 
 
-         </div>
+      <div className="mb-5 grid grid-cols-2 gap-3">
+        <SettingInput label="Minimum gross (m)" value={settings.min_thickness}
+          onChange={(value) => update("min_thickness", value)} />
+        <SettingInput label="Max gap (m, up to 2 samples)" value={settings.max_gap_m}
+          onChange={(value) => update("max_gap_m", value)} />
+      </div>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input className="mt-1" type="checkbox" checked={settings.include_ai}
+          onChange={(e) => setSettings({...settings, include_ai: e.target.checked})} />
+        Include optional AI interpretation. Sends the well ID, interval data and summary to Gemini
+        and may incur charges.
+      </label>
+    </fieldset>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import dynamic from "next/dynamic";
 
 const Plot = dynamic(
@@ -11,12 +12,17 @@ const Plot = dynamic(
 
 interface WellLogViewerProps {
   data: any[];
+  depthUnit: string;
+  baseline?: any[];
 }
 
 export default function WellLogViewer({
   data,
+  depthUnit,
+  baseline,
 }: WellLogViewerProps) {
 
+  const panel = useRef<HTMLDivElement>(null);
   if (!data || data.length === 0) {
     return (
       <div className="flex items-center justify-center h-[600px] text-gray-500">
@@ -25,36 +31,32 @@ export default function WellLogViewer({
     );
   }
 
-  const depth = data.map(
-    (row) => row.DEPTH
+  // Break every track across unlogged depth spans.
+  const changes = baseline ? data.filter((r, i) =>
+    baseline[i]?.DEPTH === r.DEPTH && baseline[i].RETAINED_PAY !== r.RETAINED_PAY
+  ) : [];
+  const rows = data.flatMap((row) => row.DEPTH_BREAK ? [null, row] : [row]);
+  const depth = rows.map((row) => row?.DEPTH ?? null);
+  const gr = rows.map((row) => row?.GR ?? null);
+  const rt = rows.map((row) => row?.RT ?? null);
+  const rhob = rows.map((row) => row?.RHOB ?? null);
+  const nphi = rows.map((row) => row?.NPHI ?? null);
+  const pay = rows.map((row) =>
+    row == null || row.SW == null || row.VSH == null || row.POROSITY == null
+      ? null : Number(row.RETAINED_PAY)
   );
-
-  const gr = data.map(
-    (row) => row.GR
-  );
-
-  const rt = data.map(
-    (row) => row.RT
-  );
-
-  const rhob = data.map(
-    (row) => row.RHOB
-  );
-
-  const nphi = data.map(
-    (row) => row.NPHI
-  );
-
-  const pay = data.map(
-    (row) => row.PAY ? 1 : 0
-  );
-
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+    <div ref={panel} className="w-full overflow-auto rounded-2xl border border-white/10 bg-black">
 
       <div className="border-b border-white/10 px-5 py-4">
 
+        <button className="float-right rounded border border-teal-300/50 px-3 py-2 text-sm text-teal-200"
+          onClick={async () => {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else if (panel.current?.requestFullscreen) await panel.current.requestFullscreen();
+            else alert("Full screen is unavailable in this browser.");
+          }}>Toggle full screen</button>
         <h3 className="font-medium">
           Well Log Interpretation
         </h3>
@@ -69,6 +71,7 @@ export default function WellLogViewer({
       <div className="w-full overflow-x-auto">
 
         <Plot
+          useResizeHandler
           data={[
             {
               x: gr,
@@ -115,15 +118,23 @@ export default function WellLogViewer({
               y: depth,
               type: "scatter",
               mode: "lines",
-              fill: "tozerox",
-              name: "PAY",
+              line: { shape: "vhv" },
+              name: "Retained pay",
               xaxis: "x4",
               yaxis: "y",
+            },
+            {
+              type: "scatter", mode: "markers", xaxis: "x4", yaxis: "y",
+              name: "Change vs A", showlegend: changes.length > 0,
+              x: changes.map(() => 0.5), y: changes.map(r => r.DEPTH),
+              text: changes.map(r => r.RETAINED_PAY ? "Gained" : "Lost"),
+              marker: { size: 9, color: changes.map(r => r.RETAINED_PAY ? "#34d399" : "#fb7185") },
+              hovertemplate: "%{text} at %{y} " + depthUnit + "<extra></extra>",
             },
           ]}
 
           layout={{
-            height: 850,
+            autosize: true,
 
             paper_bgcolor: "black",
             plot_bgcolor: "black",
@@ -141,28 +152,28 @@ export default function WellLogViewer({
 
             xaxis: {
               domain: [0, 0.22],
-              title: "GR",
+              title: { text: "GR" },
             },
 
             xaxis2: {
               domain: [0.25, 0.47],
-              title: "RT",
+              title: { text: "RT" },
               type: "log",
             },
 
             xaxis3: {
               domain: [0.50, 0.72],
-              title: "RHOB / NPHI",
+              title: { text: "RHOB / NPHI" },
             },
 
             xaxis4: {
               domain: [0.75, 1],
-              title: "PAY",
+              title: { text: "Retained pay" },
               range: [0, 1],
             },
 
             yaxis: {
-              title: "Depth",
+              title: { text: `Depth (${depthUnit})` },
               autorange: "reversed",
             },
 
@@ -181,7 +192,7 @@ export default function WellLogViewer({
           }}
 
           style={{
-            width: "100%",
+            width: "100%", height: "80vh", minWidth: "700px",
           }}
         />
 

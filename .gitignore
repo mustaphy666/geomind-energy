@@ -76,3 +76,4 @@ build/
 # Qdrant local database
 backend/qdrant_data/
 qdrant_data/
+well_logs/

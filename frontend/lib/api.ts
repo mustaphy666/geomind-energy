@@ -82,10 +82,13 @@ export async function analyzeWell(
     const error =
       await response.json();
 
-    throw new Error(
-      error.detail ||
-      "Well analysis failed"
-    );
+    if (Array.isArray(error.detail)) {
+      const messages = error.detail.map((item: { loc: string[]; msg: string }) =>
+        `${item.loc.slice(1).join(".")} — ${item.msg}`
+      );
+      throw new Error(messages.join("\n"));
+    }
+    throw new Error(error.detail || "Well analysis failed");
   }
 
   return response.json();

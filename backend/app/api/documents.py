@@ -2,19 +2,6 @@ import os
 import uuid
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from app.services.retrieval_service import search_documents
-from qdrant_client.models import PointStruct
-
-from app.services.document_service import extract_text_from_pdf
-from app.services.chunking_service import chunk_text
-from app.services.embedding_service import embedding_service
-from app.services.vector_service import (
-    client,
-    COLLECTION_NAME,
-    initialize_collection,
-)
-
-
 router = APIRouter(
     prefix="/documents",
     tags=["Documents"]
@@ -23,9 +10,14 @@ router = APIRouter(
 
 UPLOAD_DIR = "uploads"
 
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-
-initialize_collection()
+def document_services():
+    """Keep the optional document model and vector store off the well-log path."""
+    try:
+        from app.services import retrieval_service, vector_service
+    except ImportError as exc:
+        raise HTTPException(503, "Install the optional document dependencies.") from exc
+    vector_service.initialize_collection()
+    return retrieval_service, vector_service
 
 
 @router.post("/upload")
@@ -39,6 +31,13 @@ async def upload_document(
             detail="Only PDF files are supported."
         )
 
+    _, vectors = document_services()
+    from app.services.document_service import extract_text_from_pdf
+    from app.services.chunking_service import chunk_text
+    from app.services.embedding_service import embedding_service
+    from qdrant_client.models import PointStruct
+
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     document_id = str(uuid.uuid4())
 
     file_path = os.path.join(
@@ -82,8 +81,8 @@ async def upload_document(
 
         if points:
 
-            client.upsert(
-                collection_name=COLLECTION_NAME,
+            vectors.client.upsert(
+                collection_name=vectors.COLLECTION_NAME,
                 points=points,
             )
 
@@ -111,7 +110,8 @@ def search_document(
     limit: int = 5,
 ):
 
-    results = search_documents(
+    retrieval, _ = document_services()
+    results = retrieval.search_documents(
         query=query,
         document_id=document_id,
         limit=limit,

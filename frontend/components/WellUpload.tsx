@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Upload, FileChartColumn } from "lucide-react";
 
 const API_URL = "http://localhost:8000";
 
 interface WellUploadProps {
+  disabled?: boolean;
+  onUploading: (uploading: boolean) => void;
   onUploaded: (
     result: any
   ) => void;
@@ -13,13 +15,22 @@ interface WellUploadProps {
 
 export default function WellUpload({
   onUploaded,
+  onUploading,
+  disabled,
 }: WellUploadProps) {
 
   const inputRef =
     useRef<HTMLInputElement>(null);
 
-  const [uploading, setUploading] =
-    useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  // File selection needs the client-side change handler to be attached.
+  useEffect(() => {
+    setReady(true);
+  }, []);
+
+  const unavailable = !ready || disabled || uploading;
 
 
   async function handleUpload(
@@ -58,6 +69,7 @@ export default function WellUpload({
     try {
 
       setUploading(true);
+      onUploading(true);
 
       const response =
         await fetch(
@@ -101,6 +113,8 @@ export default function WellUpload({
     } finally {
 
       setUploading(false);
+      onUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
 
     }
   }
@@ -113,6 +127,7 @@ export default function WellUpload({
         ref={inputRef}
         type="file"
         accept=".las"
+        disabled={unavailable}
         onChange={handleUpload}
         className="hidden"
       />
@@ -122,7 +137,7 @@ export default function WellUpload({
         onClick={() =>
           inputRef.current?.click()
         }
-        disabled={uploading}
+        disabled={unavailable}
         className="
           flex
           items-center

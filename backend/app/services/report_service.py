@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -39,7 +39,7 @@ def build_formation_report(
             "GeoMind Energy Formation Evaluation",
 
         "generated_at":
-            datetime.utcnow().isoformat(),
+            datetime.now(timezone.utc).isoformat(),
 
         "well_id":
             well_id,
@@ -70,7 +70,7 @@ def build_formation_report(
 
         "disclaimer":
             (
-                "AI-assisted interpretation based "
+                "Formation evaluation based "
                 "on calculated well-log properties. "
                 "Results should be independently "
                 "reviewed by a qualified "

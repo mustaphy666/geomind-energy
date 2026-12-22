@@ -1,5 +1,7 @@
 "use client";
 
+import { lengthLabel, percent } from "../lib/measurements";
+
 import {
   Sparkles,
   AlertTriangle,
@@ -61,7 +63,7 @@ export default function FormationInterpretation({
           </p>
 
           <p className="text-xs text-gray-500">
-            AI-assisted formation evaluation
+            Candidate pay along the measured well path
           </p>
 
         </div>
@@ -79,36 +81,22 @@ export default function FormationInterpretation({
         p-5
       ">
 
-        <Metric
-          label="Avg. Vsh"
-          value={`${(
-            summary.average_vsh * 100
-          ).toFixed(1)}%`}
-        />
-
-        <Metric
-          label="Avg. Porosity"
-          value={`${(
-            summary.average_porosity * 100
-          ).toFixed(1)}%`}
-        />
-
-        <Metric
-          label="Avg. Sw"
-          value={`${(
-            summary.average_sw * 100
-          ).toFixed(1)}%`}
-        />
-
-        <Metric
-          label="Pay Thickness"
-          value={`${(
-            summary.pay_thickness
-          ).toFixed(1)} m`}
-        />
-
+        <Metric label="Avg. Vsh" value={percent(summary.average_vsh)} />
+        <Metric label="Avg. porosity" value={percent(summary.average_porosity)} />
+        <Metric label="Avg. Sw" value={percent(summary.average_sw)} />
+        <Metric label="Retained intervals" value={String(summary.pay_interval_count)} />
+        <Metric label="Cumulative net pay" value={lengthLabel(summary.net_pay, summary.thickness_unit)} />
+        <Metric label="Pay-zone gross" value={lengthLabel(summary.gross_pay_thickness, summary.thickness_unit)} />
+        <Metric label="Pay-zone net-to-gross" value={percent(summary.net_to_gross)} />
+        <Metric label="Retained / qualifying samples" value={`${summary.pay_samples} / ${summary.raw_pay_samples}`} />
       </div>
 
+      {summary.unassessed_sw_samples > 0 && (
+        <p className="px-5 pb-4 text-sm text-amber-300">
+          Sw unavailable for {summary.unassessed_sw_samples} samples. These are excluded from pay.
+          {" "}{summary.unranked_reservoirs} reservoir intervals lack saturation data and remain unranked.
+        </p>
+      )}
 
       {/* Interpretation */}
 
@@ -158,7 +146,7 @@ export default function FormationInterpretation({
         />
 
         <p className="text-xs leading-5 text-gray-500">
-          AI interpretation is based on the
+          Evaluation is based on the
           selected petrophysical assumptions
           and should be reviewed by a qualified
           petrophysicist or subsurface professional.

@@ -1,0 +1,116 @@
+import json
+"""Exercise the real workspace against local servers. No AI keys are needed."""
+from io import BytesIO
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from pypdf import PdfReader
+
+
+FIXTURES = Path(__file__).resolve().parents[2] / "backend" / "tests" / "fixtures"
+
+
+def check(page, unit, coordinate):
+    page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
+    upload = page.get_by_role("button", name="Upload Well Log")
+    expect(upload).to_be_enabled()
+    with page.expect_file_chooser() as picker:
+        upload.click()
+    with page.expect_response("**/welllogs/upload") as response:
+        picker.value.set_files(FIXTURES / f"Demo01_{unit}.las")
+    assert response.value.ok, response.value.text()
+    expect(page.get_by_text(f"Demo01_{unit}.las", exact=True)).to_be_visible()
+    run = page.get_by_role("button", name="Run Formation Evaluation")
+    expect(run).to_be_visible()
+    expect(page.get_by_role("checkbox", name="Include optional AI")).not_to_be_checked()
+    run.click()
+    table = page.get_by_role("table", name="Candidate pay")
+    rows = table.locator("tbody tr")
+    expect(rows).to_have_count(2)
+    expect(rows.first.locator("td").nth(1)).to_have_text(coordinate)
+    for row in rows.all():
+        expect(row.locator("td").nth(3)).to_have_text("3.000 m")
+        expect(row.locator("td").nth(4)).to_have_text("3.000 m")
+        expect(row.locator("td").nth(5)).to_have_text("100.0%")
+    expect(page.get_by_text("6.000 m", exact=True).first).to_be_visible()
+    expect(page.locator(".js-plotly-plot")).to_contain_text(f"Depth ({unit})", timeout=60_000)
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download PDF").click()
+    pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
+    text = " ".join(p.extract_text() for p in pdf.pages)
+    assert coordinate in text and "Net pay 6.000 m" in text
+    page.get_by_role("button", name="Save baseline A").click()
+    expect(page.get_by_text("Explain changes (0 samples)")).to_be_visible()
+    page.get_by_label("Max Sw", exact=True).fill("0.50")
+    expect(page.get_by_text("Settings changed.", exact=False)).to_be_visible()
+    run.click()
+    expect(rows).to_have_count(1)
+    expect(page.get_by_text("3 / 4", exact=True)).to_be_visible()
+    page.get_by_text("Explain changes (3 samples)").click()
+    expect(page.get_by_text("A2 disappeared")).to_be_visible()
+    expect(page.locator("details").get_by_text("Sw above cutoff")).to_have_count(2)
+    with page.expect_download() as export:
+        page.get_by_role("button", name="Export comparison JSON").click()
+    report = json.loads(export.value.path().read_bytes())
+    assert abs(report["delta"] + 3) < 1e-7
+    assert report["changes"][0]["reason"] == "Below minimum gross thickness"
+    assert report["baseline"]["source_sha256"] == report["current"]["source_sha256"]
+    page.get_by_label("Minimum gross (m)", exact=True).fill("1")
+    run.click()
+    expect(rows).to_have_count(2)
+    expect(page.get_by_text("4.000 m", exact=True).first).to_be_visible()
+    expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Toggle full screen").click()
+    page.wait_for_function("!!document.fullscreenElement")
+    page.get_by_role("button", name="Toggle full screen").click()
+    page.wait_for_function("!document.fullscreenElement")
+    page.get_by_label("Project name").fill("Pilot " + unit)
+    page.get_by_role("button", name="Save evaluation").click()
+    expect(page.get_by_text("Evaluation saved", exact=True)).to_be_visible()
+    page.reload(wait_until="domcontentloaded")
+    page.get_by_placeholder("Find project or well").fill("Pilot " + unit)
+    restore = page.get_by_role("button", name="Restore", exact=True)
+    restore.scroll_into_view_if_needed()
+    restore.click()
+    try:
+        expect(page.get_by_text("Evaluation restored", exact=True)).to_be_visible()
+    except AssertionError:
+        print("Restore state", page.locator("body").inner_text()[:1200])
+        raise
+    expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
+    printed = PdfReader(BytesIO(page.pdf(format="A4")))
+    content = " ".join(p.extract_text() for p in printed.pages)
+    assert "Sw above cutoff" in content and "Upload Well Log" not in content, content[:500]
+    print(f"PASS {unit} fullscreen, saved project, reload, restore and comparison PDF")
+    page.get_by_role("button", name="Clear baseline").click()
+    expect(page.get_by_role("button", name="Save baseline A")).to_be_visible()
+    page.get_by_role("button", name="Save baseline A").click()
+    page.get_by_label("Shale model").select_option("larionov_older")
+    page.get_by_label("Saturation model").select_option("indonesia")
+    page.get_by_label("Shale porosity (fraction)").fill("0.1")
+    page.get_by_label("Shale resistivity (ohm m)").fill("2")
+    run.click()
+    expect(page.get_by_text("Indonesia uses effective porosity.", exact=False)).to_be_visible()
+    page.get_by_text("Petrophysical crossplots", exact=True).click()
+    expect(page.locator("#diagnostics .js-plotly-plot")).to_have_count(2)
+    expect(page.locator("#diagnostics")).to_contain_text("Archie 100%")
+    expect(page.locator("#comparison")).to_contain_text("larionov_older")
+    print(f"PASS {unit} shale models, effective porosity and crossplots")
+    print(f"PASS Interpretation Lab comparison and export {unit}")
+    print(f"PASS {unit} upload, plot, table, PDF and 6 to 3 to 4 m sensitivity")
+
+
+if __name__ == "__main__":
+    expect.set_options(timeout=20_000)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page()
+        page.on("console", lambda msg: print("Browser error", msg.text[:400]) if msg.type == "error" else None)
+        page.on("pageerror", lambda err: print("Page error", err))
+        page.on("dialog", lambda dialog: (print(dialog.message), dialog.dismiss()))
+        page.on("response", lambda r: print(r.status, r.url) if r.status >= 400 else None)
+        page.goto("http://localhost:3000/", timeout=120_000)
+        expect(page.get_by_role("link", name="Open workspace")).to_have_attribute("href", "/workspace")
+        for unit, coordinate in [("m", "1000.000 m"), ("ft", "3280.840 ft")]:
+            check(page, unit, coordinate)
+        browser.close()

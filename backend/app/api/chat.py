@@ -1,8 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.services.retrieval_service import search_documents
-from app.services.llm_service import llm_service
+from app.api.documents import document_services
 
 
 router = APIRouter(
@@ -20,7 +19,10 @@ class ChatRequest(BaseModel):
 @router.post("")
 def chat(request: ChatRequest):
 
-    results = search_documents(
+    retrieval, _ = document_services()
+    from app.services.llm_service import llm_service
+
+    results = retrieval.search_documents(
         query=request.question,
         document_id=request.document_id,
         limit=5,

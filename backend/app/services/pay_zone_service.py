@@ -1,5 +1,10 @@
 from typing import Any
+
+import numpy as np
 import pandas as pd
+
+from .depth_grid import DepthGrid
+from .petrophysics_service import pay_mask
 
 
 def detect_pay_intervals(
@@ -7,309 +12,72 @@ def detect_pay_intervals(
     max_vsh: float = 0.40,
     min_porosity: float = 0.10,
     max_sw: float = 0.60,
-
-    # Broader reservoir criteria
     reservoir_max_vsh: float = 0.45,
-    
     reservoir_min_porosity: float = 0.10,
-
-    # Allow small non-reservoir gaps caused by log noise
     max_gap_samples: int = 2,
-
-    # Minimum interval thickness in log units
     min_thickness: float = 2.0,
-) -> list[dict[str, Any]]:
-
-    data = df.copy()
-
-    data = data.sort_values(
-        "DEPTH"
-    ).reset_index(drop=True)
-
-
-    # --------------------------------------------------
-    # 1. RESERVOIR FLAG
-    # --------------------------------------------------
-
-    data["IS_RESERVOIR"] = (
-        (data["VSH"] <= reservoir_max_vsh)
-        &
-        (data["POROSITY"] >= reservoir_min_porosity)
+    *,
+    depth_unit: str = "m",
+    max_gap_m: float = 0.0,
+    sample_step: float | None = None,
+    max_spacing_factor: float = 1.5,
+) -> dict[str, list[dict[str, Any]]]:
+    """Min gross and gap are metres. Step is in the incoming depth unit."""
+    grid = DepthGrid.from_log(df, depth_unit, sample_step, max_spacing_factor)
+    return intervals_on_grid(
+        grid, max_vsh, min_porosity, max_sw, reservoir_max_vsh,
+        reservoir_min_porosity, max_gap_samples, min_thickness, max_gap_m,
     )
 
 
-    # --------------------------------------------------
-    # 2. PAY FLAG
-    # --------------------------------------------------
-
-    data["IS_PAY"] = (
-        (data["VSH"] <= max_vsh)
-        &
-        (data["POROSITY"] >= min_porosity)
-        &
-        (data["SW"] <= max_sw)
-    )
-
-
-    # --------------------------------------------------
-    # 3. BRIDGE SMALL GAPS
-    # --------------------------------------------------
-
-    data["RESERVOIR_GROUP"] = (
-        data["IS_RESERVOIR"]
-        .astype(int)
-    )
-
-    data["PAY_GROUP"] = (
-        data["IS_PAY"]
-        .astype(int)
-    )
-
-
-    data["RESERVOIR_GROUP"] = _bridge_gaps(
-        data["RESERVOIR_GROUP"],
-        max_gap_samples,
-    )
-
-    data["PAY_GROUP"] = _bridge_gaps(
-        data["PAY_GROUP"],
-        max_gap_samples,
-    )
-
-
-    # --------------------------------------------------
-    # 4. BUILD RESERVOIR INTERVALS
-    # --------------------------------------------------
-
-    reservoir_intervals = _build_intervals(
-        data,
-        group_column="RESERVOIR_GROUP",
-        flag_column="IS_RESERVOIR",
-        min_thickness=min_thickness,
-        interval_type="reservoir",
-    )
-
-
-    # --------------------------------------------------
-    # 5. BUILD PAY INTERVALS
-    # --------------------------------------------------
-
-    pay_intervals = _build_intervals(
-        data,
-        group_column="PAY_GROUP",
-        flag_column="IS_PAY",
-        min_thickness=min_thickness,
-        interval_type="pay",
-    )
-
-
-    # Rank by thickness
-
-    reservoir_intervals = sorted(
-        reservoir_intervals,
-        key=lambda x: x["gross_thickness"],
-        reverse=True,
-    )
-
-    pay_intervals = sorted(
-        pay_intervals,
-        key=lambda x: x["net_pay"],
-        reverse=True,
-    )
-
-
-    for rank, interval in enumerate(
-        reservoir_intervals,
-        start=1,
-    ):
-        interval["rank"] = rank
-
-
-    for rank, interval in enumerate(
-        pay_intervals,
-        start=1,
-    ):
-        interval["rank"] = rank
-
-
-    return {
-    "pay": pay_intervals,
-    "reservoir": reservoir_intervals,
-}
-
-
-def _bridge_gaps(
-    flags: pd.Series,
-    max_gap_samples: int,
-) -> pd.Series:
-
-    result = flags.copy()
-    values = result.to_numpy(copy=True)
-
-    i = 0
-    while i < len(values):
-
-        if values[i] == 1:
-
-            i += 1
-            continue
-        start = i
-        while (
-            i < len(values)
-            and values[i] == 0
-        ):
-            i += 1
-        end = i - 1
-
-        gap_size = (
-            end - start + 1
-        )
-        has_left = start > 0
-        has_right = i < len(values)
-        if (
-            has_left
-            and has_right
-            and gap_size <= max_gap_samples
-            and values[start - 1] == 1
-            and values[i] == 1
-        ):
-
-            values[start:i] = 1
-
-
-    return pd.Series(
-        values,
-        index=flags.index,
-        name=flags.name,
-    )
-
-
-def _build_intervals(
-    df: pd.DataFrame,
-    group_column: str,
-    flag_column: str,
-    min_thickness: float,
-    interval_type: str,
-) -> list[dict[str, Any]]:
-
-    intervals = []
-
-    grouped = (
-        df[df[flag_column]]
-        .groupby(group_column)
-    )
-
-
-    for _, group in grouped:
-
-        if group.empty:
-            continue
-
-
-        top = float(
-            group["DEPTH"].min()
-        )
-
-        base = float(
-            group["DEPTH"].max()
-        )
-
-
-        # Determine log sampling interval
-
-        depth_values = (
-            df["DEPTH"]
-            .dropna()
-            .sort_values()
-            .unique()
-        )
-
-
-        if len(depth_values) > 1:
-
-            step = float(
-                pd.Series(
-                    depth_values
-                ).diff()
-                .median()
-            )
-
-        else:
-            step = 0.0
-
-
-        gross_thickness = (
-            base - top + step
-        )
-
-
-        if gross_thickness < min_thickness:
-            continue
-
-
-        result = {
-
-            "type": interval_type,
-
-            "top": round(
-                top,
-                2,
-            ),
-
-            "base": round(
-                base,
-                2,
-            ),
-
-            "gross_thickness": round(
-                gross_thickness,
-                2,
-            ),
-
-            "average_vsh": round(
-                float(
-                    group["VSH"].mean()
-                ),
-                4,
-            ),
-
-            "average_porosity": round(
-                float(
-                    group["POROSITY"].mean()
-                ),
-                4,
-            ),
-
-            "average_sw": round(
-                float(
-                    group["SW"].mean()
-                ),
-                4,
-            ),
-
-            "samples": int(
-                len(group)
-            ),
-        }
-
-
-        # For pay intervals,
-        # estimate net pay from
-        # qualifying samples.
-
-        if interval_type == "pay":
-
-            result["net_pay"] = round(
-                len(group) * step,
-                2,
-            )
-
-        else:
-
-            result["net_pay"] = 0.0
-
-
-        intervals.append(result)
-
-
-    return intervals
+def intervals_on_grid(
+    grid, max_vsh=0.40, min_porosity=0.10, max_sw=0.60,
+    reservoir_max_vsh=0.45, reservoir_min_porosity=0.10,
+    max_gap_samples=2, min_thickness=2.0, max_gap_m=0.0,
+):
+    if (not isinstance(max_gap_samples, (int, np.integer)) or max_gap_samples < 0
+            or not np.isfinite([min_thickness, max_gap_m]).all()
+            or min(min_thickness, max_gap_m) < 0):
+        raise ValueError("Gap limits and minimum thickness must be finite and nonnegative")
+    known, reservoir = grid.reservoir_flags(reservoir_max_vsh, reservoir_min_porosity)
+    known_pay = known & np.isfinite(grid.frame["SW"].to_numpy())
+    pay = pay_mask(grid.frame, max_vsh, min_porosity, max_sw).to_numpy()
+
+    def build(flags, measured, kind):
+        gross_mask = flags.copy()
+        if max_gap_m and max_gap_samples:
+            for start, stop in grid.runs(flags):
+                if (flags[start] or start == 0 or stop == len(flags)
+                        or stop - start > max_gap_samples):
+                    continue
+                if (flags[start - 1] and flags[stop] and measured[start:stop].all()
+                        and not grid.breaks[start - 1:stop].any()
+                        and grid.widths[start:stop].sum() <= max_gap_m + 1e-9):
+                    gross_mask[start:stop] = True
+
+        out = []
+        for start, stop in grid.runs(gross_mask):
+            if not gross_mask[start]:
+                continue
+            gross = float(grid.widths[start:stop].sum())
+            if gross + 1e-9 < min_thickness:
+                continue
+            idx = start + np.flatnonzero(flags[start:stop])
+            net = float(grid.widths[idx].sum())
+            out.append({
+                **grid.describe(start, stop, idx),
+                "type": kind,
+                "interval_id": len(out) + 1,
+                "gross_thickness": gross,
+                "net_pay": net if kind == "pay" else 0.0,
+                "net_reservoir": net if kind == "reservoir" else None,
+                "net_to_gross": net / gross,
+            })
+        key = "net_pay" if kind == "pay" else "gross_thickness"
+        out.sort(key=lambda row: (-round(row[key], 9), row["top"]))
+        for rank, interval in enumerate(out, 1):
+            interval["rank"] = rank
+        return out
+
+    return {"pay": build(pay, known_pay, "pay"),
+            "reservoir": build(reservoir, known, "reservoir")}

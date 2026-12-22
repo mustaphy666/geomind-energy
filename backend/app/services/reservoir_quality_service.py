@@ -57,6 +57,9 @@ def score_intervals(
     intervals: list[dict],
 ) -> list[dict]:
 
+    # A reservoir can be delineated from Vsh and porosity even if Sw
+    # is missing. Keep it in the inventory but omit it from the ranking.
+    intervals = [i for i in intervals if i.get("average_sw") is not None]
     if not intervals:
         return []
 

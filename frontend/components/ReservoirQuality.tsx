@@ -1,5 +1,7 @@
 "use client";
 
+import { lengthLabel, percent } from "../lib/measurements";
+
 import {
   Trophy,
 } from "lucide-react";
@@ -109,8 +111,7 @@ export default function ReservoirQuality({
                     ">
                       #{interval.quality_rank}
                       {" "}
-                      {interval.top}–
-                      {interval.base} ft
+                      {lengthLabel(interval.top, interval.depth_unit)} – {lengthLabel(interval.base, interval.depth_unit)}
                     </p>
 
                     <p className="
@@ -118,7 +119,7 @@ export default function ReservoirQuality({
                       text-xs
                       text-gray-500
                     ">
-                      {interval.gross_thickness} ft
+                      {lengthLabel(interval.gross_thickness, interval.thickness_unit)}
                       {" "}gross interval
                     </p>
 
@@ -186,10 +187,7 @@ export default function ReservoirQuality({
                     </span>
 
                     <p className="mt-1">
-                      {(
-                        interval.average_vsh
-                        * 100
-                      ).toFixed(1)}%
+                      {percent(interval.average_vsh)}
                     </p>
                   </div>
 
@@ -200,10 +198,7 @@ export default function ReservoirQuality({
                     </span>
 
                     <p className="mt-1">
-                      {(
-                        interval.average_porosity
-                        * 100
-                      ).toFixed(1)}%
+                      {percent(interval.average_porosity)}
                     </p>
                   </div>
 
@@ -214,10 +209,7 @@ export default function ReservoirQuality({
                     </span>
 
                     <p className="mt-1">
-                      {(
-                        interval.average_sw
-                        * 100
-                      ).toFixed(1)}%
+                      {percent(interval.average_sw)}
                     </p>
                   </div>
 

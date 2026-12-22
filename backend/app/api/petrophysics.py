@@ -1,218 +1,150 @@
-import os
+from typing import Literal
+from hashlib import sha256
+import logging
+from pathlib import Path
 
+import numpy as np
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from app.services.welllog_service import (
-    load_las_file,
-    las_to_dataframe,
-)
-from app.services.zonation_service import (
-    classify_zones,
-)
-from app.services.petrophysics_service import (
-    run_petrophysical_analysis,
-)
-from app.services.formation_ai import (
-    build_formation_summary,
-)
-from app.services.pay_zone_service import (
-    detect_pay_intervals,
-)
-from app.services.pdf_service import (
-    generate_formation_pdf,
-)
 from fastapi.responses import StreamingResponse
-from app.services.llm_service import LLMService
-from app.services.llm_service import (
-    llm_service,
-)
-from app.services.reservoir_quality_service import (
-    calculate_reservoir_quality,
-    score_intervals,
-)
-from app.services.data_quality_service import (
-    assess_data_quality,
-)
-from app.services.report_service import (
-    build_formation_report,
-)
-llm_service = LLMService()
-class PetrophysicsSettings(BaseModel):
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.services.data_quality_service import assess_data_quality
+from app.services.depth_grid import DepthGrid
+from app.services.formation_ai import build_formation_summary
+from app.services.pay_zone_service import intervals_on_grid
+from app.services.pdf_service import generate_formation_pdf
+from app.services.petrophysics_service import run_petrophysical_analysis
+from app.services.report_service import build_formation_report
+from app.services.reservoir_quality_service import calculate_reservoir_quality, score_intervals
+from app.services.welllog_service import depth_settings, las_to_dataframe, load_las_file
+from app.services.zonation_service import zones_on_grid
+
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/petrophysics", tags=["Petrophysics"])
+
+
+class PetrophysicsSettings(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    vsh_model: Literal["linear", "larionov_older"] = "linear"
+    porosity_basis: Literal["total", "effective"] = "total"
+    sw_model: Literal["archie", "indonesia"] = "archie"
+    phi_sh: float | None = Field(None, ge=0, le=1)
+    r_sh: float | None = Field(None, gt=0)
     gr_clean: float = 20.0
     gr_shale: float = 120.0
+    rho_matrix: float = Field(2.65, gt=0)
+    rho_fluid: float = Field(1.0, gt=0)
+    rw: float = Field(0.05, gt=0)
+    a: float = Field(1.0, gt=0)
+    m: float = Field(2.0, gt=0)
+    n: float = Field(2.0, gt=0)
+    vsh_cutoff: float = Field(0.40, ge=0, le=1)
+    porosity_cutoff: float = Field(0.10, ge=0, le=1)
+    sw_cutoff: float = Field(0.60, ge=0, le=1)
+    min_thickness: float = Field(2.0, ge=0, description="Minimum gross thickness in m")
+    max_gap_m: float = Field(0.0, ge=0)
+    max_gap_samples: int = Field(2, ge=0)
+    rt_curve: str = "RT"
+    nphi_curve: str | None = None
+    include_ai: bool = Field(False, strict=True)
 
-    rho_matrix: float = 2.65
-    rho_fluid: float = 1.0
 
-    rw: float = 0.05
+async def interpretations(summary, zones):
+    # Only reached after explicit opt-in. Analysis remains usable without an
+    # SDK, an API key or a responding provider.
+    try:
+        from app.services.llm_service import llm_service
 
-    a: float = 1.0
-    m: float = 2.0
-    n: float = 2.0
-
-    vsh_cutoff: float = 0.40
-    porosity_cutoff: float = 0.10
-    sw_cutoff: float = 0.60
-router = APIRouter(
-    prefix="/petrophysics",
-    tags=["Petrophysics"],
-)
+        zone_text = await llm_service.interpret_zones(
+            zones=zones, pay_intervals=summary["pay_intervals"], well_name=summary["well_name"]
+        )
+        return await llm_service.interpret_formation(summary), zone_text
+    except Exception as exc:
+        logger.warning("Optional AI interpretation unavailable (%s)", type(exc).__name__)
+        return ("AI interpretation unavailable.",) * 2
 
 
 @router.post("/analyze/{well_id}")
-async def analyze_well(
-    well_id: str,
-    settings: PetrophysicsSettings,
-):
-
-    file_path = f"well_logs/{well_id}.las"
-
-    if not os.path.exists(file_path):
-
-        raise HTTPException(
-            status_code=404,
-            detail="Well log not found."
-        )
+async def analyze_well(well_id: str, settings: PetrophysicsSettings):
+    file_path = Path("well_logs") / f"{well_id}.las"
+    if not file_path.is_file():
+        raise HTTPException(404, "Well log not found.")
 
     try:
-
-        las = load_las_file(
-            file_path
+        las = load_las_file(str(file_path))
+        unit, step = depth_settings(las)
+        raw = las_to_dataframe(las, rt_curve=settings.rt_curve, nphi_curve=settings.nphi_curve)
+        raw = raw.sort_values("DEPTH").reset_index(drop=True)
+        quality = assess_data_quality(raw)
+        options = settings.model_dump(exclude={
+            "min_thickness", "max_gap_m", "max_gap_samples", "rt_curve", "nphi_curve", "include_ai"
+        })
+        result = calculate_reservoir_quality(run_petrophysical_analysis(raw, **options))
+        grid = DepthGrid.from_log(result, unit, step)
+        zones = zones_on_grid(grid)
+        intervals = intervals_on_grid(
+            grid, max_vsh=settings.vsh_cutoff, min_porosity=settings.porosity_cutoff,
+            max_sw=settings.sw_cutoff, min_thickness=settings.min_thickness,
+            max_gap_m=settings.max_gap_m, max_gap_samples=settings.max_gap_samples,
         )
+        summary = build_formation_summary(result, well_name=well_id, intervals=intervals,
+                                          depth_unit=unit)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
-        dataframe = las_to_dataframe(
-            las
-        )
-        quality_report = assess_data_quality(
-    dataframe
-)
+    # Highlight only original qualifying samples in retained intervals.
+    depth = result.DEPTH.to_numpy()
+    retained = np.zeros(len(depth), dtype=bool)
+    membership = np.zeros(len(depth), dtype=int)
+    for interval in intervals["pay"]:
+        start = depth.searchsorted(interval["top"])
+        stop = depth.searchsorted(interval["base"], side="right")
+        retained[start:stop] = True
+        membership[start:stop] = interval["interval_id"]
+    result["PAY_ZONE_ID"] = membership
+    result["SUPPORT_M"] = grid.widths
+    summary["source_sha256"] = sha256(file_path.read_bytes()).hexdigest()
+    result["RETAINED_PAY"] = result.PAY & retained
+    result["DEPTH_BREAK"] = np.r_[False, grid.breaks]
+    summary["raw_pay_samples"] = int(result.PAY.sum())
+    summary["settings"] = settings.model_dump(exclude={"include_ai"})
+    summary["settings"]["nphi_curve"] = (settings.nphi_curve or "NPHI") if "NPHI" in raw else None
+    summary["unassessed_sw_samples"] = int(result.SW.isna().sum())
+    summary["model_notes"] = [
+        "Archie assumes negligible conductive shale. Check Rw at formation temperature."
+        if settings.sw_model == "archie" else
+        "Indonesia uses effective porosity. Calibrate shale resistivity and porosity locally.",
+        "Porosity is a log estimate. Verify matrix, fluid and neutron lithology assumptions.",
+    ]
+    if settings.vsh_model == "larionov_older":
+        summary["model_notes"].append("Larionov older rocks is empirical. Confirm age and GR endpoints.")
+    scored = score_intervals(intervals["reservoir"])
+    summary["unranked_reservoirs"] = len(intervals["reservoir"]) - len(scored)
 
-        result = run_petrophysical_analysis(
-            dataframe,
+    interpretation = zone_text = "AI interpretation disabled."
+    if settings.include_ai:
+        interpretation, zone_text = await interpretations(summary, zones)
 
-            gr_clean=settings.gr_clean,
-            gr_shale=settings.gr_shale,
-
-            rho_matrix=settings.rho_matrix,
-            rho_fluid=settings.rho_fluid,
-
-            rw=settings.rw,
-
-            a=settings.a,
-            m=settings.m,
-            n=settings.n,
-
-            vsh_cutoff=settings.vsh_cutoff,
-            porosity_cutoff=settings.porosity_cutoff,
-            sw_cutoff=settings.sw_cutoff,
-        )
-    
-        result = calculate_reservoir_quality(
-    result
-)
-        zones = classify_zones(
-    result,
-
-    max_vsh=0.45,
-
-    min_porosity=0.10,
-)
-        pay_intervals = detect_pay_intervals(
-    result,
-
-    max_vsh=settings.vsh_cutoff,
-
-    min_porosity=settings.porosity_cutoff,
-
-    max_sw=settings.sw_cutoff,
-
-    reservoir_max_vsh=0.45,
-
-    reservoir_min_porosity=0.10,
-
-    max_gap_samples=2,
-
-    min_thickness=2.0
+    report = build_formation_report(
+        well_id, summary, quality, zones, scored, intervals["pay"], interpretation, zone_text
     )
-        scored_reservoirs = score_intervals(
-        pay_intervals["reservoir"]
-    )   
-        zone_interpretation = await llm_service.interpret_zones(
-        zones=zones,
-        pay_intervals=pay_intervals["pay"],
-        well_name=well_id,
-    )
-        
-        summary = build_formation_summary(
-        result
-        )   
-        ai_interpretation = await llm_service.interpret_formation(
-        summary
-        )    
-        report = build_formation_report(
-    well_id=well_id,
-    summary=summary,
-    data_quality=quality_report,
-    zones=zones,
-    reservoir_quality=scored_reservoirs,
-    pay_intervals=pay_intervals["pay"],
-    interpretation=ai_interpretation,
-    zone_interpretation=zone_interpretation,
-)
+    # Object dtype prevents pandas from silently converting None back to NaN.
+    result = result.replace([np.inf, -np.inf], np.nan)
+    records = result.astype(object).where(result.notna(), None).to_dict(orient="records")
+    return {
+        "well_id": well_id, "data_quality": quality, "summary": summary, "zones": zones,
+        "pay_intervals": intervals, "reservoir_intervals": intervals["reservoir"],
+        "reservoir_quality": scored, "zone_interpretation": zone_text,
+        "interpretation": interpretation, "report": report,
+        "columns": list(result.columns), "data": records,
+    }
 
-        # Return a manageable response
-        result = result.replace(
-            [float("inf"), float("-inf")],
-            None
-        )
 
-        result = result.fillna(None)
-
-        return {
-    "well_id": well_id,
-    "data_quality": quality_report,
-
-    "summary": summary,
-    "zones": zones,
-
-    "pay_intervals": pay_intervals,
-
-    "reservoir_intervals": pay_intervals["reservoir"],
-    "reservoir_quality":
-        scored_reservoirs,
-     "zone_interpretation":
-        zone_interpretation,
-    "interpretation": ai_interpretation,
-    "report": report,
-    "columns": list(result.columns),
-
-    "data": result.to_dict(
-        orient="records"
-    ),
-}
-    except Exception as error:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(
-            status_code=500,
-            detail=str(error)
-        )
 @router.post("/report/pdf")
-async def download_report_pdf(
-    report: dict,
-):
-
-    pdf_file = generate_formation_pdf(
-        report
-    )
-
+async def download_report_pdf(report: dict):
     return StreamingResponse(
-        pdf_file,
+        generate_formation_pdf(report),
         media_type="application/pdf",
-        headers={
-            "Content-Disposition":
-                "attachment; "
-                "filename=GeoMind_Formation_Report.pdf"
-        },
+        headers={"Content-Disposition": "attachment; filename=GeoMind_Formation_Report.pdf"},
     )

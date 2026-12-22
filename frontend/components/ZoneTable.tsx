@@ -1,5 +1,7 @@
 "use client";
 
+import { lengthLabel, percent, zoneLabel } from "../lib/measurements";
+
 import { Layers3 } from "lucide-react";
 
 interface ZoneTableProps {
@@ -46,7 +48,7 @@ export default function ZoneTable({
             </p>
 
             <p className="text-xs text-gray-500">
-              Automated interval classification
+              Raw classifications before gap and minimum thickness filters
             </p>
 
           </div>
@@ -125,11 +127,11 @@ export default function ZoneTable({
                   </td>
 
                   <td className="px-5 py-4">
-                    {zone.top} ft
+                    {lengthLabel(zone.top, zone.depth_unit)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {zone.base} ft
+                    {lengthLabel(zone.base, zone.depth_unit)}
                   </td>
 
                   <td className="
@@ -137,28 +139,25 @@ export default function ZoneTable({
                     py-4
                     font-medium
                   ">
-                    {zone.thickness} ft
+                    {lengthLabel(zone.thickness, zone.thickness_unit)}
                   </td>
 
                   <td className="px-5 py-4">
 
-                    {zone.classification ===
-                    "candidate_reservoir"
-                      ? "Candidate Reservoir"
-                      : "Non-reservoir"}
+                    {zoneLabel(zone.classification)}
 
                   </td>
 
                   <td className="px-5 py-4">
-                    {(zone.average_vsh * 100).toFixed(1)}%
+                    {percent(zone.average_vsh)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(zone.average_porosity * 100).toFixed(1)}%
+                    {percent(zone.average_porosity)}
                   </td>
 
                   <td className="px-5 py-4">
-                    {(zone.average_sw * 100).toFixed(1)}%
+                    {percent(zone.average_sw)}
                   </td>
 
                 </tr>

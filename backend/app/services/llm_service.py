@@ -44,6 +44,7 @@ IMPORTANT DATA RULES:
   cannot be assessed from the available data.
 - Distinguish clearly between calculated results and geological/petrophysical
   interpretation.
+- Use cumulative net_pay and gross_pay_thickness in metres; never subtract pay_start from pay_end to infer thickness. Net-to-gross applies only to retained pay-zone gross, not the entire formation. Depth coordinates use depth_unit.
 - Treat pay intervals as candidate intervals identified by the applied
   petrophysical criteria, not as confirmed hydrocarbon-bearing zones.
 
