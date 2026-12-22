@@ -1,6 +1,6 @@
 "use client";
 
-import { analyzeWell } from "@/lib/api";
+import { API_URL, analyzeWell } from "@/lib/api";
 import { useRef, useEffect, useState } from "react";
 
 type Entry = { id: string; project: string; file: string; date: string; net: number };
@@ -60,7 +60,7 @@ export default function ProjectShelf({snapshot,restore,busy,batchSettings}: {
           if (!/\.las$/i.test(file.name)) throw Error("Expected LAS");
           const body = new FormData();
           body.append("file",file);
-          const response = await fetch("http://localhost:8000/welllogs/upload",{method:"POST",body});
+          const response = await fetch(API_URL + "/welllogs/upload",{method:"POST",body});
           if (!response.ok) throw Error("Upload rejected");
           const info = await response.json();
           const result = await analyzeWell(info.well_id,settings);

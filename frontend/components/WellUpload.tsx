@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload, FileChartColumn } from "lucide-react";
 
-const API_URL = "http://localhost:8000";
+import { API_URL } from "@/lib/api";
 
 interface WellUploadProps {
   disabled?: boolean;

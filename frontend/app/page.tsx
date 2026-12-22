@@ -14,6 +14,7 @@ export default function Home() {
           <h1 className="my-7 text-5xl font-medium tracking-tight lg:text-7xl">See why your <span className="text-teal-200">net pay</span> changed.</h1>
           <p className="max-w-md text-lg leading-relaxed text-slate-300">Read LAS logs, test reservoir cutoffs and trace each gain or loss back to the measured depth.</p>
           <Link href="/workspace" className="mt-9 inline-flex gap-4 rounded-lg bg-teal-200 px-6 py-4 font-semibold text-teal-950">Open workspace <ArrowUpRight/></Link>
+          <Link href="/workspace#demo" className="inline-flex px-5 py-4 text-teal-200 underline underline-offset-4">Try the demo</Link>
           <p className="mt-5 text-sm text-slate-400">Local analysis · No AI key required</p>
         </div>
         <figure className="rounded-2xl border border-white/15 bg-[#102528] p-7">
