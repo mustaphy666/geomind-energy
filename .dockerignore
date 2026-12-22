@@ -1,0 +1,17 @@
+**
+!frontend/
+!frontend/**
+frontend/node_modules
+frontend/.next
+frontend/out
+**/.env*
+**/*.pem
+**/*.key
+!backend/
+!backend/app/
+!backend/app/**
+!backend/requirements-core.txt
+!deploy/
+!deploy/**
+**/.env*
+**/__pycache__

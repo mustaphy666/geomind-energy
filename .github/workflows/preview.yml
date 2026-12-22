@@ -1,0 +1,32 @@
+name: Private preview container
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker build -t geomind .
+      - name: Test private gateway
+        run: |
+          set -eu
+          if docker run --rm geomind; then exit 1; fi
+          export GEOMIND_ACCESS_KEYS=$(python -c 'import hashlib,json; print(json.dumps({"tester":hashlib.sha256(b"fixture").hexdigest()}))')
+          docker run -d --name preview -e GEOMIND_ACCESS_KEYS -p 127.0.0.1:10000:10000 geomind
+          url=http://127.0.0.1:10000
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS "$url/api/"
+          curl -fsS "$url/workspace/" > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/session")" = 401
+          truncate -s 22M /tmp/oversize
+          test "$(curl -s -o /dev/null -w '%{http_code}' -T /tmp/oversize "$url/api/welllogs/upload")" = 413
+          python -m pip install playwright==1.55.0
+          python deploy/check.py
+      - if: failure()
+        run: docker logs preview
