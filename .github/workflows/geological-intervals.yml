@@ -1,7 +1,7 @@
 name: Geological interval offline tests
 on:
   push:
-    branches: [fix/geological-interval-calculations]
+    branches: [main, fix/geological-interval-calculations]
   pull_request:
     paths:
       - 'backend/**'
