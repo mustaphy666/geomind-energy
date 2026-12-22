@@ -1,3 +1,5 @@
+from starlette.concurrency import run_in_threadpool
+from app.services.upload_limits import save_upload, validate_upload
 import os
 import uuid
 
@@ -27,12 +29,7 @@ async def upload_las(
     file: UploadFile = File(...)
 ):
 
-    if not file.filename.lower().endswith(".las"):
-        raise HTTPException(
-            status_code=400,
-            detail="Only LAS files are supported."
-        )
-
+    validate_upload(file, ".las")
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     well_id = str(uuid.uuid4())
 
@@ -41,10 +38,7 @@ async def upload_las(
         f"{well_id}.las"
     )
 
-    contents = await file.read()
-
-    with open(file_path, "wb") as buffer:
-        buffer.write(contents)
+    await run_in_threadpool(save_upload, file, file_path)
 
     try:
 
