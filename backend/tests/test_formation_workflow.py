@@ -264,3 +264,27 @@ class Pilot(unittest.TestCase):
         for result in (a, b):
             net = sum(r["SUPPORT_M"] for r in result["data"] if r["RETAINED_PAY"])
             self.assertAlmostEqual(net, result["summary"]["net_pay"])
+
+    def test_advanced_models(self):
+        import pandas as pd
+        raw = pd.DataFrame(dict(GR=[20, 70, 120], RHOB=2.32, NPHI=.2, RT=5.))
+        out = run_petrophysical_analysis(raw, vsh_model="larionov_older",
+            porosity_basis="effective", phi_sh=.1, sw_model="indonesia", r_sh=2)
+        self.assertAlmostEqual(out.VSH[1], .33)
+        self.assertAlmostEqual(out.PHIT[1], .2)
+        self.assertAlmostEqual(out.PHIE[1], .167)
+        self.assertAlmostEqual(out.SW[0], .5)
+        self.assertAlmostEqual(out.SW[1], 1 / (5**.5 * (.33**.835 / 2**.5 + .167 / .05**.5)))
+        self.assertAlmostEqual(out.SW_ARCHIE[1], .1/.167)
+        self.assertLess(out.SW[1], out.SW_ARCHIE[1])
+
+    def test_model_constraints_and_unassessed_samples(self):
+        for settings in [{"sw_model":"indonesia"}, {"porosity_basis":"effective"},
+                         {"r_sh":0}, {"phi_sh":1.1}, {"vsh_model":"unknown"}]:
+            self.assertEqual(asyncio.run(request_analysis(settings=settings)).status_code, 422)
+        settings = dict(sw_model="indonesia", porosity_basis="effective", phi_sh=.3, r_sh=2)
+        out = asyncio.run(request_analysis("missing", settings)).json()
+        self.assertIsNone(out["data"][-1]["SW"])
+        self.assertIsNone(out["data"][4]["SW"])
+        self.assertFalse(out["data"][4]["PAY"])
+        self.assertEqual(out["report"]["formation_summary"]["settings"]["sw_model"], "indonesia")

@@ -14,6 +14,7 @@ import { lengthLabel } from "@/lib/measurements";
 import InterpretationLab from "@/components/InterpretationLab";
 import Link from "next/link";
 import ProjectShelf from "@/components/ProjectShelf";
+import Crossplots from "@/components/Crossplots";
 import WellLogViewer from "@/components/WellLogViewer";
 import WellUpload from "@/components/WellUpload";
 import {
@@ -72,6 +73,11 @@ export default function Workspace() {
   
   const [petroSettings, setPetroSettings] =
   useState({
+    vsh_model: "linear",
+    porosity_basis: "total",
+    sw_model: "archie",
+    phi_sh: null as number | null,
+    r_sh: null as number | null,
     gr_clean: 20,
     gr_shale: 120,
 
@@ -488,6 +494,7 @@ const handleDownloadPDF = async () => {
                 )}
 
           </div>
+          {formationSummary && <Crossplots rows={wellData} summary={formationSummary}/>}
           <div id="logs" className="scroll-mt-28">
                 {wellData.length > 0 && (
                 <div className="mt-8">

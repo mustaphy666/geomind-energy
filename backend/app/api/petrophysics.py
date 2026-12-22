@@ -1,3 +1,4 @@
+from typing import Literal
 from hashlib import sha256
 import logging
 from pathlib import Path
@@ -25,6 +26,11 @@ router = APIRouter(prefix="/petrophysics", tags=["Petrophysics"])
 
 class PetrophysicsSettings(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
+    vsh_model: Literal["linear", "larionov_older"] = "linear"
+    porosity_basis: Literal["total", "effective"] = "total"
+    sw_model: Literal["archie", "indonesia"] = "archie"
+    phi_sh: float | None = Field(None, ge=0, le=1)
+    r_sh: float | None = Field(None, gt=0)
     gr_clean: float = 20.0
     gr_shale: float = 120.0
     rho_matrix: float = Field(2.65, gt=0)
@@ -105,6 +111,14 @@ async def analyze_well(well_id: str, settings: PetrophysicsSettings):
     summary["settings"] = settings.model_dump(exclude={"include_ai"})
     summary["settings"]["nphi_curve"] = (settings.nphi_curve or "NPHI") if "NPHI" in raw else None
     summary["unassessed_sw_samples"] = int(result.SW.isna().sum())
+    summary["model_notes"] = [
+        "Archie assumes negligible conductive shale. Check Rw at formation temperature."
+        if settings.sw_model == "archie" else
+        "Indonesia uses effective porosity. Calibrate shale resistivity and porosity locally.",
+        "Porosity is a log estimate. Verify matrix, fluid and neutron lithology assumptions.",
+    ]
+    if settings.vsh_model == "larionov_older":
+        summary["model_notes"].append("Larionov older rocks is empirical. Confirm age and GR endpoints.")
     scored = score_intervals(intervals["reservoir"])
     summary["unranked_reservoirs"] = len(intervals["reservoir"]) - len(scored)
 

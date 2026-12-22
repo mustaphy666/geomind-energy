@@ -69,6 +69,43 @@ export default function PetrophysicsSettings({
         </label>
       </div>
 
+      <div className="mb-6 grid gap-4 text-sm sm:grid-cols-2">
+        <label>Shale model
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.vsh_model ?? "linear"}
+            onChange={e => setSettings({...settings, vsh_model:e.target.value})}>
+            <option value="linear">Linear GR</option>
+            <option value="larionov_older">Larionov · older rocks</option>
+          </select>
+        </label>
+        <label>Saturation model
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.sw_model ?? "archie"}
+            onChange={e => setSettings({...settings, sw_model:e.target.value,
+              porosity_basis:e.target.value === "indonesia" ? "effective" : settings.porosity_basis})}>
+            <option value="archie">Archie</option>
+            <option value="indonesia">Indonesia · shaly sands</option>
+          </select>
+        </label>
+        <label>Porosity basis
+          <select className="block w-full rounded bg-neutral-900 p-2" value={settings.porosity_basis ?? "total"}
+            disabled={settings.sw_model === "indonesia"}
+            onChange={e => setSettings({...settings, porosity_basis:e.target.value})}>
+            <option value="total">Total estimate</option>
+            <option value="effective">Effective estimate</option>
+          </select>
+        </label>
+        {settings.porosity_basis === "effective" && <label>Shale porosity (fraction)
+          <input className="block w-full rounded bg-neutral-900 p-2" type="number" step="0.01" min="0" max="1"
+            value={settings.phi_sh ?? ""} onChange={e => setSettings({...settings, phi_sh:e.target.value === "" ? null : Number(e.target.value)})}/>
+        </label>}
+        {settings.sw_model === "indonesia" && <label>Shale resistivity (ohm m)
+          <input className="block w-full rounded bg-neutral-900 p-2" type="number" step="any"
+            value={settings.r_sh ?? ""} onChange={e => setSettings({...settings,r_sh:e.target.value === "" ? null : Number(e.target.value)})}/>
+        </label>}
+        <p className="text-amber-200 sm:col-span-2">
+          {settings.sw_model === "indonesia" ? "Indonesia requires local shale parameters and selects effective porosity." : "Use Archie where shale conductivity is negligible."}
+          {" "}The selected porosity drives saturation, cutoffs and quality scores.
+        </p>
+      </div>
       {/* Gamma Ray */}
 
       <div className="mb-6">

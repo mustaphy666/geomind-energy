@@ -63,6 +63,15 @@ def generate_formation_pdf(report: dict) -> BytesIO:
                   f"Gap limit {length(settings.get('max_gap_m'), 'm')} "
                   f"and {settings.get('max_gap_samples')} samples")
 
+        paragraph(f"Shale model {settings.get('vsh_model', 'linear')} | "
+                  f"Porosity {settings.get('porosity_basis', 'total')} | "
+                  f"Saturation {settings.get('sw_model', 'archie')} | "
+                  f"Phi shale {percent(settings.get('phi_sh'))} | "
+                  f"R shale {settings.get('r_sh') or 'N/A'} ohm m")
+        paragraph(" | ".join(f"{k} {settings.get(k)}" for k in
+                             ("gr_clean", "gr_shale", "rho_matrix", "rho_fluid", "rw", "a", "m", "n")))
+        for note in summary.get("model_notes", []):
+            paragraph(note)
     paragraph("Candidate pay", "Heading2")
     paragraph(f"Net pay {length(summary.get('net_pay'), thickness_unit)}   |   "
               f"Retained gross {length(summary.get('gross_pay_thickness'), thickness_unit)}   |   "

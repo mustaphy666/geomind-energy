@@ -102,3 +102,30 @@ synthetic or authorised data. Optional AI interpretation can send summaries
 and interval information to a third party and incur charges. The core workflow
 and tests operate without an API key. Document chat has separate dependencies
 and is outside these tests.
+
+## Model selection and crossplots
+
+Default evaluations use linear GR, the total porosity estimate and Archie.
+Archive the comparison JSON before changing browsers. Older saved results
+without model labels used these defaults. Recalculate to obtain all new curves.
+
+- IGR = (GR − GRclean)/(GRshale − GRclean), bounded to [0,1]. Linear VSH = IGR.
+  The optional [Larionov older-rock equation](https://emrlibrary.gov.yk.ca/ygs/open_files/2010/of2010-35/OF2010-35.pdf#page=101)
+  uses 0.33 × (2^(2 IGR) − 1), including the rounded coefficient (0.99 at IGR = 1).
+- PHIT is the existing density or neutron-density estimate. The
+  [shale correction](https://lps.org.uk/wp-content/uploads/2019/03/04-LPS-Petrophysics-101-Rubi-Rodriguez.pdf#page=14)
+  is PHIE = max(0, PHIT − VSH × phi_sh). Supply shale porosity as a fraction.
+  PHIE is unavailable without that estimate. The selected basis drives all
+  interval screening and quality scoring. Scores remain heuristic.
+- Archie Sw = (a Rw / (Rt × phi^m))^(1/n). The Pickett plot solves for Rt at
+  Sw of 1 and 0.5. These are reference lines, never a fit to the well.
+- The [Poupon–Leveaux Indonesia variant](https://eiu.edu.ye/userfiles/files/projects/eng/oilgas/14.pdf#page=77)
+  uses C = VSH^(1 − VSH/2)/sqrt(Rsh) + sqrt(PHIE^m/(a Rw)) and
+  Sw = (1/(sqrt(Rt) × C))^(2/n). Use positive resistivities in ohm metres.
+  Saturation is clipped to [0,1]. Nonpositive porosity or Rt leaves Sw unknown.
+  SW_ARCHIE is retained on the same porosity basis for reference.
+- To isolate model sensitivity, first save an effective-porosity Archie baseline.
+  Keep all other inputs fixed and select Indonesia with calibrated Rsh.
+  Changing both porosity basis and model confounds their effects.
+  Crossplots sample up to 4,000 usable pairs per panel for display only.
+  No lithology or fluid type is inferred from the scatter alone.
