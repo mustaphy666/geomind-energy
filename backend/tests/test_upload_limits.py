@@ -2,7 +2,8 @@ from io import BytesIO
 
 import pytest
 from fastapi import HTTPException, UploadFile
-from fastapi.testclient import TestClient
+import asyncio
+import httpx
 
 from app.main import app
 from app.services import upload_limits as limits
@@ -18,8 +19,12 @@ from app.services import upload_limits as limits
 def test_reject_before_processing(tmp_path, monkeypatch, route, name, mime, data, status):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(limits, "FILE_LIMIT", 8)
-    with TestClient(app) as client:
-        response = client.post(f"/{route}/upload", files={"file": (name, data, mime)})
+    async def upload():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post(f"/{route}/upload", files={"file": (name, data, mime)})
+
+    response = asyncio.run(upload())
     assert response.status_code == status
     assert not list(tmp_path.iterdir())
 
