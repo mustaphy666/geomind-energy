@@ -302,24 +302,17 @@ const handleDownloadPDF = async () => {
     applyResult(value.result,value.settings);
   }
   return (
-    <main className="min-h-screen bg-[#071719] text-white">
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#071719] px-6 py-4">
+    <main className="workbench min-h-screen bg-[#152529] text-white">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0f1d21] px-5 py-3">
         <Link href="/" className="font-semibold text-teal-200">GeoMind Energy</Link>
         <nav className="flex flex-wrap gap-5 text-sm text-slate-200">
-          <a href="#projects">Projects</a><a href="#evaluation">Evaluation</a>
+          <a href="#projects">Wells</a><a href="#evaluation">Evaluation</a>
           {formationSummary && <><a href="#lab">Interpretation Lab</a><a href="#logs">Well logs</a><a href="#report">Report</a></>}
         </nav>
       </header>
-      <div className="mx-auto grid max-w-[1500px] items-start gap-6 px-5 py-7 lg:grid-cols-[290px_minmax(0,1fr)]">
-        <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-20 lg:max-h-[85vh] lg:overflow-auto">
-          {!wellInfo && <section id="demo" className="scroll-mt-24 rounded-xl border border-teal-300/30 bg-teal-950 p-4">
-            <h2 className="font-semibold">Explore a synthetic well</h2>
-            <p className="my-2 text-sm text-teal-100">Find two separate 3 m pay intervals. Then lower Max Sw to 0.50 and rerun to see what changes.</p>
-            <button disabled={analyzingWell || uploadingWell} className="rounded-lg bg-teal-200 px-4 py-2 font-semibold text-teal-950 disabled:opacity-50" onClick={demo}>
-              {analyzingWell ? "Evaluating…" : "Run sample well"}
-            </button>
-            {demoError && <p role="alert">{demoError}</p>}
-          </section>}
+      <div className="mx-auto grid items-start gap-5 px-4 py-5 lg:grid-cols-[275px_minmax(0,1fr)]">
+        <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-auto">
+
               <WellUpload
                 disabled={analyzingWell}
                 onUploading={setUploadingWell}
@@ -355,12 +348,21 @@ const handleDownloadPDF = async () => {
         </aside>
         <div className="min-w-0 space-y-6">
           <section id="evaluation" className="scroll-mt-28">
-            <p className="text-xs uppercase tracking-widest text-teal-300">Single well · Measured depth</p>
-            <h1 className="mt-2 text-3xl font-semibold">Formation evaluation</h1>
-            {!wellInfo && <div className="my-7 rounded-2xl border border-dashed border-teal-200/30 p-10">
-              <h2 className="mb-3 text-xl">Start with a LAS log</h2>
-              <p className="max-w-xl text-slate-300">Upload a well or restore a saved evaluation. Check the curve units, run the calculation and save a baseline to compare cutoffs.</p>
-              <p className="mt-5 text-sm text-teal-200">Use authorised data only. Uploaded files remain on the local server.</p>
+            <p className="text-xs uppercase tracking-widest text-teal-300">{wellInfo ? "Measured depth · Active log" : "Well logs"}</p>
+            <h1 className="mt-1 break-words text-2xl font-semibold">{wellInfo?.filename || "Formation evaluation"}</h1>
+          {!wellInfo && <section id="demo" className="scroll-mt-24 mt-7 border-l-4 border-[#ad4822] bg-[#f6f4ed] p-6 text-[#193937]">
+            <h2 className="text-xl font-semibold">Explore a synthetic well</h2>
+            <p className="my-2 text-sm text-slate-700">Find two separate 3 m pay intervals. Then lower Max Sw to 0.50 and rerun to see what changes.</p>
+            <button disabled={analyzingWell || uploadingWell} className="rounded-lg bg-[#15584e] px-4 py-2 font-semibold text-white disabled:opacity-50" onClick={demo}>
+              {analyzingWell ? "Evaluating…" : "Run sample well"}
+            </button>
+            {demoError && <p role="alert">{demoError}</p>}
+          </section>}
+            {!wellInfo && <div className="mt-8 max-w-2xl space-y-4 leading-7 text-slate-300">
+              <h2 className="text-xl font-semibold text-white">Working with your own logs</h2>
+              <p>For one well, choose <b>Upload Well Log</b>. Check the depth units and curve names before you run the evaluation.</p>
+              <p>For two to six wells, use <b>Bulk LAS import</b> under Projects &amp; wells. Select the saved evaluations and choose <b>Compare wells</b>.</p>
+              <p className="border-t border-white/20 pt-4 text-sm">Only upload files you have permission to share with the analysis server. Saved evaluations stay in this browser.</p>
             </div>}
               {wellInfo && (
   <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4">
@@ -371,7 +373,7 @@ const handleDownloadPDF = async () => {
 
       <div>
         <p className="text-sm font-medium">
-          {wellInfo.filename}
+          Well details
         </p>
 
         <p className="text-xs text-gray-500">

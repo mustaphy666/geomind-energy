@@ -115,6 +115,15 @@ if __name__ == "__main__":
         page.on("response", lambda r: print(r.status, r.url) if r.status >= 400 else None)
         page.goto("http://localhost:3000/", timeout=120_000)
         expect(page.get_by_role("link", name="Open workspace")).to_have_attribute("href", "/workspace")
+        for width in (390, 1280):
+            page.set_viewport_size({"width": width, "height": 820})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            for cutoff, net in [("50% · 2 m", 3), ("50% · 1 m", 4), ("60% · 2 m", 6)]:
+                page.get_by_role("button", name=cutoff).click()
+                expect(page.locator("output")).to_have_text(f"{net} m net pay")
+                expect(page.locator("figure svg rect")).to_have_count(net)
+            page.screenshot(path=f"/tmp/views/home-{width}.png", full_page=True)
+        print("PASS desktop and mobile sample cutoffs and track counts")
         page.get_by_role("link", name="Try the demo").click()
         sample = page.get_by_role("button", name="Run sample well")
         page.route("**/welllogs/upload", lambda route: route.fulfill(status=503), times=1)
@@ -125,6 +134,7 @@ if __name__ == "__main__":
         assert request.value.post_data_json["include_ai"] is False
         expect(page.get_by_role("table", name="Candidate pay").locator("tbody tr")).to_have_count(2)
         expect(page.get_by_text("6.000 m", exact=True).first).to_be_visible()
+        page.screenshot(path="/tmp/views/evaluation.png")
         print("PASS demo retry, offline settings and two pay intervals")
         for unit, coordinate in [("m", "1000.000 m"), ("ft", "3280.840 ft")]:
             check(page, unit, coordinate)

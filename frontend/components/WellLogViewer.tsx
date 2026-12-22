@@ -136,8 +136,8 @@ export default function WellLogViewer({
           layout={{
             autosize: true,
 
-            paper_bgcolor: "black",
-            plot_bgcolor: "black",
+            paper_bgcolor: "#0f1d21",
+            plot_bgcolor: "#0f1d21",
 
             font: {
               color: "white",
