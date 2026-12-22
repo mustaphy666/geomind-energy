@@ -46,6 +46,7 @@ export default function ProjectShelf({snapshot,restore,busy}: {
   async function act(mode:"save"|"open"|"remove",entry?:Entry) {
     if (mode==="remove" && !confirm("Remove this saved evaluation from this browser?")) return;
     setPending(true);
+    setMessage('Working…');
     try {
       if (mode==="save") {
         await access(mode,"",{id:crypto.randomUUID(),date:new Date().toISOString(),project:project.trim(),
@@ -54,11 +55,13 @@ export default function ProjectShelf({snapshot,restore,busy}: {
         const value = await access(mode,entry.id);
         if (!value) throw Error();
         restore(value);
+        setMessage("Evaluation restored");
         setProject(entry.project);
       } else if (entry) await access(mode,entry.id);
+      if (mode === 'open') return;
       setEntries(await access("list"));
-      setMessage(mode==="save"?"Evaluation saved":mode==="open"?"Evaluation restored":"Evaluation removed");
-    } catch { setMessage("Storage operation failed. Check browser permissions and free space."); }
+      setMessage(mode==="save"?"Evaluation saved":"Evaluation removed");
+    } catch (error) { console.error("Project storage", error); setMessage("Storage operation failed. Check browser permissions and free space."); }
     finally { setPending(false); }
   }
   return <fieldset disabled={pending || busy} className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
@@ -73,7 +76,7 @@ export default function ProjectShelf({snapshot,restore,busy}: {
         <article className="border-t border-white/10 py-3 break-all" key={e.id}>
           <strong>{e.project} / {e.file}</strong>
           <p className="text-xs text-slate-300">{new Date(e.date).toLocaleString()} · {e.net.toFixed(3)} m net</p>
-          <button className="mr-5 text-teal-200" onClick={()=>act("open",e)}>Restore</button>
+          <button type="button" className="my-2 mr-5 rounded border border-teal-200/40 px-4 py-2 text-teal-200" onClick={()=>act("open",e)}>Restore</button>
           <button className="text-rose-300" onClick={()=>act("remove",e)}>Remove</button>
         </article>)}
     </div>

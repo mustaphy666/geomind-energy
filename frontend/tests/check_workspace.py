@@ -69,8 +69,14 @@ def check(page, unit, coordinate):
     expect(page.get_by_text("Evaluation saved", exact=True)).to_be_visible()
     page.reload(wait_until="domcontentloaded")
     page.get_by_placeholder("Find project or well").fill("Pilot " + unit)
-    page.get_by_role("button", name="Restore", exact=True).click()
-    expect(page.get_by_text("Evaluation restored", exact=True)).to_be_visible()
+    restore = page.get_by_role("button", name="Restore", exact=True)
+    restore.scroll_into_view_if_needed()
+    restore.click()
+    try:
+        expect(page.get_by_text("Evaluation restored", exact=True)).to_be_visible()
+    except AssertionError:
+        print("Restore state", page.locator("body").inner_text()[:1200])
+        raise
     expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
     printed = PdfReader(BytesIO(page.pdf(format="A4")))
     content = " ".join(p.extract_text() for p in printed.pages)
@@ -87,6 +93,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page()
+        page.on("console", lambda msg: print("Browser error", msg.text[:400]) if msg.type == "error" else None)
         page.on("pageerror", lambda err: print("Page error", err))
         page.on("dialog", lambda dialog: (print(dialog.message), dialog.dismiss()))
         page.on("response", lambda r: print(r.status, r.url) if r.status >= 400 else None)
