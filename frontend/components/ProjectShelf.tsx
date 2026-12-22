@@ -26,7 +26,7 @@ async function access(mode: "list" | "save" | "open" | "remove", id = "", data?:
       if (mode === "save" && data) {
         const {snapshot,...entry} = data;
         entries.put(entry);
-        results.put(snapshot,id);
+        results.put(snapshot,entry.id);
       }
       tx.oncomplete = () => resolve(read?.result);
       tx.onabort = () => reject(tx.error);
