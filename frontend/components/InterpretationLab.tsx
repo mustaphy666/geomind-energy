@@ -76,10 +76,10 @@ export default function InterpretationLab({a, b, save, dirty}: {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const button = "rounded-lg border border-teal-400/40 px-3 py-2 text-teal-200 disabled:opacity-40";
-  return <section className="mt-6 space-y-4 rounded-2xl border border-teal-400/30 bg-teal-950/30 p-5 text-left text-sm">
+  return <section id="comparison" className="mt-6 space-y-4 rounded-2xl border border-teal-400/30 bg-teal-950/30 p-5 text-left text-sm">
     <h3 className="text-xl font-semibold">Interpretation Lab</h3>
     {!a ? <>
-      <p>Save this evaluation as A, then edit the settings and run again to compare B. Reloading or uploading another well clears A.</p>
+      <p>Save this evaluation as A, then edit the settings and run again to compare B. Use Save evaluation to keep A in this browser.</p>
       <button className={button} disabled={dirty} onClick={() => save(b)}>Save baseline A</button>
     </> : <>
       <button className={button} onClick={() => save(null)}>Clear baseline</button>
@@ -101,6 +101,25 @@ export default function InterpretationLab({a, b, save, dirty}: {
           </p>)}
           {result.changes.length > 100 && <p>Showing first 100 changes.</p>}
         </details>
+        <button className={button} disabled={dirty} onClick={() => window.print()}>Print comparison / Save PDF</button>{" "}
+        <style>{`
+          @media print {
+            body:has(#comparison) *:not(:has(#comparison)):not(#comparison):not(#comparison *) {display:none!important}
+            body:has(#comparison) *:has(#comparison) {display:block!important; padding:0!important; margin:0!important}
+            #comparison, #comparison * {background:white!important;color:black!important;font-size:10pt}
+            #comparison button, #comparison details {display:none!important}
+            #comparison tr {break-inside:avoid}
+            #comparison h3 {font-size:18pt}
+          }
+        `}</style>
+        <section className="hidden print:block">
+          <h4>GeoMind Energy · Comparison of candidate pay</h4>
+          <p className="break-all">LAS SHA-256 {a.summary.source_sha256}</p>
+          <p>Measured depths in {a.summary.depth_unit}. Support in metres. Review assumptions before operational use.</p>
+          <table className="w-full"><thead><tr><th>Depth</th><th>Change</th><th>Support</th><th>Excluded in</th><th>Reason</th></tr></thead>
+            <tbody>{result.changes.map(c=><tr key={c.depth}><td>{c.depth}</td><td>{c.change}</td><td>{metres(c.support_m)}</td><td>{c.excludedIn}</td><td>{c.reason}</td></tr>)}</tbody>
+          </table>
+        </section>
         <button disabled={dirty} className={button} onClick={download}>Export comparison JSON</button>
       </>}
     </>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import dynamic from "next/dynamic";
 
 const Plot = dynamic(
@@ -21,6 +22,7 @@ export default function WellLogViewer({
   baseline,
 }: WellLogViewerProps) {
 
+  const panel = useRef<HTMLDivElement>(null);
   if (!data || data.length === 0) {
     return (
       <div className="flex items-center justify-center h-[600px] text-gray-500">
@@ -45,10 +47,16 @@ export default function WellLogViewer({
   );
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+    <div ref={panel} className="w-full overflow-auto rounded-2xl border border-white/10 bg-black">
 
       <div className="border-b border-white/10 px-5 py-4">
 
+        <button className="float-right rounded border border-teal-300/50 px-3 py-2 text-sm text-teal-200"
+          onClick={async () => {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else if (panel.current?.requestFullscreen) await panel.current.requestFullscreen();
+            else alert("Full screen is unavailable in this browser.");
+          }}>Toggle full screen</button>
         <h3 className="font-medium">
           Well Log Interpretation
         </h3>
@@ -63,6 +71,7 @@ export default function WellLogViewer({
       <div className="w-full overflow-x-auto">
 
         <Plot
+          useResizeHandler
           data={[
             {
               x: gr,
@@ -125,7 +134,7 @@ export default function WellLogViewer({
           ]}
 
           layout={{
-            height: 850,
+            autosize: true,
 
             paper_bgcolor: "black",
             plot_bgcolor: "black",
@@ -183,7 +192,7 @@ export default function WellLogViewer({
           }}
 
           style={{
-            width: "100%",
+            width: "100%", height: "80vh", minWidth: "700px",
           }}
         />
 
