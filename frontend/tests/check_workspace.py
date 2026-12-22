@@ -1,3 +1,4 @@
+import json
 """Exercise the real workspace against local servers. No AI keys are needed."""
 from io import BytesIO
 from pathlib import Path
@@ -38,15 +39,30 @@ def check(page, unit, coordinate):
     pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
     text = " ".join(p.extract_text() for p in pdf.pages)
     assert coordinate in text and "Net pay 6.000 m" in text
+    page.get_by_role("button", name="Save baseline A").click()
+    expect(page.get_by_text("Explain changes (0 samples)")).to_be_visible()
     page.get_by_label("Max Sw", exact=True).fill("0.50")
     expect(page.get_by_text("Settings changed.", exact=False)).to_be_visible()
     run.click()
     expect(rows).to_have_count(1)
     expect(page.get_by_text("3 / 4", exact=True)).to_be_visible()
+    page.get_by_text("Explain changes (3 samples)").click()
+    expect(page.get_by_text("A2 disappeared")).to_be_visible()
+    expect(page.get_by_text("Sw above cutoff")).to_have_count(2)
+    with page.expect_download() as export:
+        page.get_by_role("button", name="Export comparison JSON").click()
+    report = json.loads(export.value.path().read_bytes())
+    assert abs(report["delta"] + 3) < 1e-7
+    assert report["changes"][0]["reason"] == "Below minimum gross thickness"
+    assert report["baseline"]["source_sha256"] == report["current"]["source_sha256"]
     page.get_by_label("Minimum gross (m)", exact=True).fill("1")
     run.click()
     expect(rows).to_have_count(2)
     expect(page.get_by_text("4.000 m", exact=True).first).to_be_visible()
+    expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Clear baseline").click()
+    expect(page.get_by_role("button", name="Save baseline A")).to_be_visible()
+    print(f"PASS Interpretation Lab comparison and export {unit}")
     print(f"PASS {unit} upload, plot, table, PDF and 6 to 3 to 4 m sensitivity")
 
 

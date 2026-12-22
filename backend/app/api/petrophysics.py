@@ -1,3 +1,4 @@
+from hashlib import sha256
 import logging
 from pathlib import Path
 
@@ -89,10 +90,15 @@ async def analyze_well(well_id: str, settings: PetrophysicsSettings):
     # Highlight only original qualifying samples in retained intervals.
     depth = result.DEPTH.to_numpy()
     retained = np.zeros(len(depth), dtype=bool)
+    membership = np.zeros(len(depth), dtype=int)
     for interval in intervals["pay"]:
         start = depth.searchsorted(interval["top"])
         stop = depth.searchsorted(interval["base"], side="right")
         retained[start:stop] = True
+        membership[start:stop] = interval["interval_id"]
+    result["PAY_ZONE_ID"] = membership
+    result["SUPPORT_M"] = grid.widths
+    summary["source_sha256"] = sha256(file_path.read_bytes()).hexdigest()
     result["RETAINED_PAY"] = result.PAY & retained
     result["DEPTH_BREAK"] = np.r_[False, grid.breaks]
     summary["raw_pay_samples"] = int(result.PAY.sum())

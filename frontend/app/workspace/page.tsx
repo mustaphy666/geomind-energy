@@ -11,6 +11,7 @@ import {
   Download
 } from "lucide-react";
 import { lengthLabel } from "@/lib/measurements";
+import InterpretationLab from "@/components/InterpretationLab";
 import WellLogViewer from "@/components/WellLogViewer";
 import WellUpload from "@/components/WellUpload";
 import {
@@ -91,6 +92,7 @@ export default function Workspace() {
     include_ai: false,
   });
 
+  const [baseline, setBaseline] = useState<any>(null);
   const [lastSettings, setLastSettings] = useState<typeof petroSettings | null>(null);
   const [uploadingWell, setUploadingWell] = useState(false);
   const changed = lastSettings && Object.entries(lastSettings).some(
@@ -546,6 +548,7 @@ const handleDownloadPDF = async () => {
                     setPetroSettings((s) => ({
                       ...s, include_ai: false, rt_curve: "RT", nphi_curve: null,
                     }));
+                    setBaseline(null);
                     setLastSettings(null);
                     setFormationSummary(null);
                     setWellData([]);
@@ -703,6 +706,10 @@ const handleDownloadPDF = async () => {
                     Settings changed. Results and PDF still show the last successful evaluation.
                   </p>
                 )}
+                {formationSummary && (
+                  <InterpretationLab a={baseline} save={setBaseline} dirty={Boolean(changed || analyzingWell || uploadingWell)}
+                    b={{summary: formationSummary, rows: wellData}} />
+                )}
                 {dataQuality && (
   <DataQualityCard
     report={dataQuality}
@@ -744,6 +751,7 @@ const handleDownloadPDF = async () => {
                 <div className="mt-8">
                     <WellLogViewer
                     data={wellData}
+                    baseline={baseline?.summary.source_sha256 === formationSummary.source_sha256 ? baseline.rows : undefined}
                     depthUnit={formationSummary.depth_unit}
                     />
                 </div>

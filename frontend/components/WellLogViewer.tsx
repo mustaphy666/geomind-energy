@@ -12,11 +12,13 @@ const Plot = dynamic(
 interface WellLogViewerProps {
   data: any[];
   depthUnit: string;
+  baseline?: any[];
 }
 
 export default function WellLogViewer({
   data,
   depthUnit,
+  baseline,
 }: WellLogViewerProps) {
 
   if (!data || data.length === 0) {
@@ -28,6 +30,9 @@ export default function WellLogViewer({
   }
 
   // Break every track across unlogged depth spans.
+  const changes = baseline ? data.filter((r, i) =>
+    baseline[i]?.DEPTH === r.DEPTH && baseline[i].RETAINED_PAY !== r.RETAINED_PAY
+  ) : [];
   const rows = data.flatMap((row) => row.DEPTH_BREAK ? [null, row] : [row]);
   const depth = rows.map((row) => row?.DEPTH ?? null);
   const gr = rows.map((row) => row?.GR ?? null);
@@ -108,6 +113,14 @@ export default function WellLogViewer({
               name: "Retained pay",
               xaxis: "x4",
               yaxis: "y",
+            },
+            {
+              type: "scatter", mode: "markers", xaxis: "x4", yaxis: "y",
+              name: "Change vs A", showlegend: changes.length > 0,
+              x: changes.map(() => 0.5), y: changes.map(r => r.DEPTH),
+              text: changes.map(r => r.RETAINED_PAY ? "Gained" : "Lost"),
+              marker: { size: 9, color: changes.map(r => r.RETAINED_PAY ? "#34d399" : "#fb7185") },
+              hovertemplate: "%{text} at %{y} " + depthUnit + "<extra></extra>",
             },
           ]}
 

@@ -249,3 +249,18 @@ class Pilot(unittest.TestCase):
                 self.assertIn("unavailable", out["interpretation"])
                 self.assertEqual(out["summary"]["net_pay"], 6)
         failed.llm_service.interpret_zones.assert_awaited_once()
+
+    def test_lab_irregular_support_and_membership(self):
+        def irregular(text):
+            return text.replace("1002.0000000000", "1002.2000000000")
+
+        a = asyncio.run(request_analysis(edit=irregular)).json()
+        b = asyncio.run(request_analysis(settings={"sw_cutoff": .50}, edit=irregular)).json()
+        self.assertEqual(a["summary"]["source_sha256"], b["summary"]["source_sha256"])
+        self.assertNotEqual(a["summary"]["source_sha256"],
+                            asyncio.run(request_analysis()).json()["summary"]["source_sha256"])
+        self.assertAlmostEqual(a["data"][1]["SUPPORT_M"], 1.1)
+        self.assertEqual([r["PAY_ZONE_ID"] for r in a["data"]], [1]*3 + [0]*7 + [2]*3)
+        for result in (a, b):
+            net = sum(r["SUPPORT_M"] for r in result["data"] if r["RETAINED_PAY"])
+            self.assertAlmostEqual(net, result["summary"]["net_pay"])
