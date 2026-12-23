@@ -39,6 +39,9 @@ def check(page, unit, coordinate):
     pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
     text = " ".join(p.extract_text() for p in pdf.pages)
     assert coordinate in text and "Net pay 6.000 m" in text
+    page.get_by_role("button", name="Run analysis").click()
+    expect(page.get_by_text("Interval stability")).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("What moves the answer")).to_be_visible()
     if unit == "m":
         page.get_by_label("Project name").fill("Reference")
         page.get_by_role("button", name="Save evaluation").click()

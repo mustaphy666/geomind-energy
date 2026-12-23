@@ -30,6 +30,7 @@ import ReservoirIntervalTable
   from "@/components/ReservoirIntervalTable";
 import ZoneTable from "@/components/ZoneTable";
 import ReservoirQuality from "@/components/ReservoirQuality";
+import UncertaintyPanel from "@/components/UncertaintyPanel";
 import DataQualityCard
   from "@/components/DataQualityCard";
 
@@ -588,6 +589,9 @@ const handleDownloadPDF = async () => {
   <PayIntervalTable
     intervals={Array.isArray(payIntervals) ? payIntervals : []}
   />
+)}
+                {wellData.length > 0 && wellId && (
+  <UncertaintyPanel wellId={wellId} settings={petroSettings} busy={analyzingWell}/>
 )}
 
           <div id="report" className="scroll-mt-28">
