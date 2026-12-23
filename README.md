@@ -85,6 +85,7 @@ Technical Formation Evaluation Report
 - [Problem Statement](#-problem-statement)
 - [What GeoMind Energy Does](#-what-geomind-energy-does)
 - [Core Features](#core-features)
+- [Net-Pay Uncertainty](#net-pay-uncertainty-monte-carlo)
 - [AI-Assisted Formation Interpretation](#ai-assisted-formation-interpretation)
 - [Formation Evaluation Workflow](#formation-evaluation-workflow)
 - [Automated Technical Reporting](#automated-technical-reporting)
@@ -106,7 +107,7 @@ Technical Formation Evaluation Report
 Accepts LAS-format well-log files and extracts available well-log curves for downstream formation evaluation. Built to handle real-world datasets where curve availability and data quality vary.
 
 ### 2. Data Quality Assessment
-Examines the supplied well-log data prior to evaluation to identify potential data-quality issues and assess suitability for the implemented workflow.
+Examines the supplied well-log data prior to evaluation. Beyond curve completeness it checks physical plausibility (null sentinels, unit errors), constant curves, and spikes, and caps the overall status when a required curve is missing or the data look wrong, so a complete-but-bad log is never rated excellent.
 
 ### 3. Petrophysical Evaluation
 Processes calculated petrophysical parameters, including:
@@ -129,6 +130,24 @@ Flags intervals satisfying the implemented petrophysical criteria for candidate 
 
 ### 7. Reservoir / Interval Scoring
 Provides interval-level scoring so interpreted zones can be compared and ranked by their calculated characteristics.
+
+---
+
+## Net-Pay Uncertainty (Monte Carlo)
+
+A single net-pay number hides how much it depends on inputs nobody knows exactly. GeoMind repeats the **same deterministic workflow** hundreds of times, drawing Rw, the Archie exponents (m, n), the GR clean and shale endpoints, and matrix density from triangular ranges around your base values. Cutoffs stay fixed because they are decisions, not measurements.
+
+`POST /petrophysics/uncertainty/{well_id}` accepts the usual petrophysics settings plus `draws` (10 to 1000), `seed`, and optional `ranges`, and returns:
+
+- Net-pay P10 / P50 / P90, mean, min, max, and the base case
+- Per-interval net-pay spread and the probability each interval holds any pay
+- Per-sample pay probability along depth (ready to plot beside the log)
+- Rank-correlation sensitivity, showing which parameter moves the answer most
+- A fixed seed, so every run is reproducible
+
+Example on the bundled **synthetic** Demo01 well (illustrative, not field data): base net pay 6 m, P10 3 m, P50 6 m, P90 6 m. The second interval survives in about 88% of draws, and the Archie cementation exponent `m` dominates the spread. A single deterministic run would have reported only "6 m".
+
+The spread reflects the declared ranges only. It does not capture model error, borehole effects, or geological heterogeneity, and a probability here refers to the candidate-pay criteria, never to hydrocarbon presence.
 
 ---
 
