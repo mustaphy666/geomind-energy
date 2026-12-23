@@ -16,6 +16,7 @@ from app.services.pdf_service import generate_formation_pdf
 from app.services.petrophysics_service import run_petrophysical_analysis
 from app.services.report_service import build_formation_report
 from app.services.reservoir_quality_service import calculate_reservoir_quality, score_intervals
+from app.services.trust_service import assess_trust
 from app.services.uncertainty_service import Spread, run_net_pay_uncertainty
 from app.services.welllog_service import depth_settings, las_to_dataframe, load_las_file
 from app.services.zonation_service import zones_on_grid
@@ -185,6 +186,28 @@ async def net_pay_uncertainty(request: Request, well_id: str, settings: Uncertai
             raw, base, depth_unit=unit, sample_step=step, draws=settings.draws,
             seed=settings.seed, spreads=spreads, min_thickness=settings.min_thickness,
             max_gap_m=settings.max_gap_m, max_gap_samples=settings.max_gap_samples)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class TrustRequest(BaseModel):
+    rt_curve: str | None = None
+    nphi_curve: str | None = None
+
+
+@router.post("/trust/{well_id}")
+def lithology_trust(request: Request, well_id: str, settings: TrustRequest):
+    """Green, yellow and red intervals for the bundled lithology model."""
+    if not well_id.isascii() or not well_id.replace("-", "").replace("_", "").isalnum():
+        raise HTTPException(404, "Well log not found.")
+    file_path = request.state.log_dir / f"{well_id}.las"
+    if not file_path.is_file():
+        raise HTTPException(404, "Well log not found.")
+    try:
+        las = load_las_file(str(file_path))
+        unit, _ = depth_settings(las)
+        return {"well_id": well_id, **assess_trust(
+            las, unit, settings.rt_curve, settings.nphi_curve)}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

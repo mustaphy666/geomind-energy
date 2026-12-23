@@ -86,6 +86,7 @@ Technical Formation Evaluation Report
 - [What GeoMind Energy Does](#-what-geomind-energy-does)
 - [Core Features](#core-features)
 - [Net-Pay Uncertainty](#net-pay-uncertainty-monte-carlo)
+- [Lithology Trust Check](#lithology-trust-check)
 - [AI-Assisted Formation Interpretation](#ai-assisted-formation-interpretation)
 - [Formation Evaluation Workflow](#formation-evaluation-workflow)
 - [Automated Technical Reporting](#automated-technical-reporting)
@@ -148,6 +149,22 @@ A single net-pay number hides how much it depends on inputs nobody knows exactly
 Example on the bundled **synthetic** Demo01 well (illustrative, not field data): base net pay 6 m, P10 3 m, P50 6 m, P90 6 m. The second interval survives in about 88% of draws, and the Archie cementation exponent `m` dominates the spread. A single deterministic run would have reported only "6 m".
 
 The spread reflects the declared ranges only. It does not capture model error, borehole effects, or geological heterogeneity, and a probability here refers to the candidate-pay criteria, never to hydrocarbon presence.
+
+---
+
+## Lithology Trust Check
+
+A lithology model always gives an answer, even when it is guessing. This check marks each part of a well:
+
+- **Trust (green):** similar calls were usually right.
+- **Check (yellow):** a geologist should review the call.
+- **Don't trust (red):** the logs look unlike the training wells, too few logs are present, or the model is usually wrong on calls like this.
+
+The model was trained on 118 Norwegian North Sea wells (FORCE 2020). Tested on wells kept out of training, its predictions were right 90% of the time in green, 70% in yellow and 47% in red. Halite was never taught to the model, and 98% of it came out red.
+
+Limits: it has not been tested in any other basin. In testing, 5 of 116 wells had green zones that were right less than 70% of the time, and the whole-well warning caught 11 of the 15 worst wells. It needs gamma ray, and logs sampled every 0.31 m or finer.
+
+`POST /petrophysics/trust/{well_id}` returns the intervals, reasons and warnings. The demo log `backend/tests/fixtures/FORCE_17_11-1_salt.las` is a slice of the FORCE 2020 dataset (Bormann et al., 2020, doi:10.5281/zenodo.4351156) and contains data under the Norwegian Licence for Open Government Data (NLOD) 2.0.
 
 ---
 

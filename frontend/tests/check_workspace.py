@@ -107,6 +107,20 @@ def check(page, unit, coordinate):
     print(f"PASS {unit} upload, plot, table, PDF and 6 to 3 to 4 m sensitivity")
 
 
+def check_trust(page):
+    page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
+    upload = page.get_by_role("button", name="Upload Well Log")
+    expect(upload).to_be_enabled()
+    with page.expect_file_chooser() as picker:
+        upload.click()
+    picker.value.set_files(FIXTURES / "FORCE_17_11-1_salt.las")
+    page.get_by_role("button", name="Run Formation Evaluation").click()
+    page.get_by_role("button", name="Check trust").click(timeout=60_000)
+    panel = page.get_by_role("region", name="Lithology trust check")
+    expect(panel.get_by_role("table", name="Intervals to review")).to_contain_text("unlike the training wells", timeout=60_000)
+    print("PASS trust check flags untaught salt")
+
+
 if __name__ == "__main__":
     expect.set_options(timeout=20_000)
     with sync_playwright() as playwright:
@@ -188,4 +202,5 @@ if __name__ == "__main__":
             assert paths[0] == paths[1] and paths[0] != previous, paths
             previous = paths[0]
         print("PASS bulk LAS limit, partial success, duplicate protection and mixed-unit curve alignment")
+        check_trust(page)
         browser.close()

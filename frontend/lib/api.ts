@@ -142,3 +142,16 @@ export async function runUncertainty(
 
   return response.json();
 }
+
+export async function runTrustCheck(wellId: string, rt_curve?: string, nphi_curve?: string | null) {
+  const response = await apiFetch(`${API_URL}/petrophysics/trust/${wellId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rt_curve: rt_curve || null, nphi_curve: nphi_curve || null }),
+  });
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail : "Trust check failed");
+  }
+  return body;
+}

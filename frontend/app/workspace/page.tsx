@@ -31,6 +31,7 @@ import ReservoirIntervalTable
 import ZoneTable from "@/components/ZoneTable";
 import ReservoirQuality from "@/components/ReservoirQuality";
 import UncertaintyPanel from "@/components/UncertaintyPanel";
+import TrustPanel from "@/components/TrustPanel";
 import DataQualityCard
   from "@/components/DataQualityCard";
 
@@ -592,6 +593,9 @@ const handleDownloadPDF = async () => {
 )}
                 {wellData.length > 0 && wellId && (
   <UncertaintyPanel wellId={wellId} settings={petroSettings} busy={analyzingWell}/>
+)}
+                {wellData.length > 0 && wellId && (
+  <TrustPanel key={wellId} wellId={wellId} rtCurve={petroSettings.rt_curve} nphiCurve={petroSettings.nphi_curve}/>
 )}
 
           <div id="report" className="scroll-mt-28">
