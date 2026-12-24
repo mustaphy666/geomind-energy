@@ -33,7 +33,12 @@ def accounts():
         for name, digest in keys.items()
     ) or len(set(keys.values())) != len(keys):
         raise RuntimeError("Invalid private account configuration")
-    return {digest: name for name, digest in keys.items()}
+    users = {digest: name for name, digest in keys.items()}
+    if os.getenv("GEOMIND_GUEST") == "1":
+        # A public account for demos. Its key is not a secret, so guests share
+        # one folder and one rate limit, apart from every private account.
+        users[hashlib.sha256(b"guest").hexdigest()] = "guest"
+    return users
 
 
 USERS = accounts()
@@ -101,5 +106,6 @@ app.include_router(
 @app.get("/")
 def root():
     return {
-        "message": "Welcome to GeoMind AI 🚀"
+        "message": "Welcome to GeoMind AI 🚀",
+        "guest": "guest" in USERS.values(),
     }

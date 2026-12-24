@@ -4,6 +4,12 @@ Use HTTPS, an explicit trusted frontend origin and a protected server. Set GEOMI
 
 Local mode without either variable remains unauthenticated. Do not expose it. Private mode stores LAS under private_logs per account and disables document routes and external AI. Keys and projects are memory-only in the browser. Reload or sign out to clear the session. Sign-out does not revoke a key or delete files. Existing local logs remain separate. Apply proxy limits, rate limits, retention and access controls before hosting.
 
+## Public demo account
+
+Set GEOMIND_GUEST=1 to show a "Try it as a guest" button. Guests share one
+folder and one rate limit, and cannot open wells from private accounts. The
+guest key is public, so set GEOMIND_RETENTION_HOURS=24 as well.
+
 ## Single-worker limits
 
 The private API allows 60 authenticated requests per account and 10 failed
