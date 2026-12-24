@@ -1,6 +1,8 @@
 import numpy as np
 import pandas as pd
 
+from .mineral_service import flag_minerals
+
 
 def calculate_vshale(
     gr: pd.Series,
@@ -216,6 +218,9 @@ def run_petrophysical_analysis(
     # Water Saturation
     # -----------------------------
 
+    # Salt and coal hold no usable porosity, whatever the density log implies.
+    df["MINERAL"] = flag_minerals(df)
+    df.loc[df.MINERAL.notna(), "POROSITY"] = 0.0
     df["PHIT"] = df["POROSITY"]
     df["PHIE"] = np.nan if phi_sh is None else (df.PHIT - df.VSH * phi_sh).clip(0, 1)
     if porosity_basis == "effective":

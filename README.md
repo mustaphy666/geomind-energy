@@ -152,6 +152,10 @@ The spread reflects the declared ranges only. It does not capture model error, b
 
 ---
 
+### Salt and coal
+
+Salt and coal have low density, so simple cutoffs mistake them for porous, oil-bearing rock. GeoMind recognises them from density, sonic, neutron and gamma ray, leaves them out of pay, and says so. On well 17/11-1 this removed 77 m of salt from the evaluation. Possible pay that falls in a red trust zone stays in the table, marked "Looks like pay, but don't trust it".
+
 ## Lithology Trust Check
 
 A lithology model always gives an answer, even when it is guessing. This check marks each part of a well:

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.services.data_quality_service import assess_data_quality
 from app.services.depth_grid import DepthGrid
 from app.services.formation_ai import build_formation_summary
+from app.services.mineral_service import excluded_intervals
 from app.services.pay_zone_service import intervals_on_grid
 from app.services.pdf_service import generate_formation_pdf
 from app.services.petrophysics_service import run_petrophysical_analysis
@@ -130,7 +131,8 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
     summary["raw_pay_samples"] = int(result.PAY.sum())
     summary["settings"] = settings.model_dump(exclude={"include_ai"})
     summary["settings"]["nphi_curve"] = (settings.nphi_curve or "NPHI") if "NPHI" in raw else None
-    summary["unassessed_sw_samples"] = int(result.SW.isna().sum())
+    summary["unassessed_sw_samples"] = int((result.SW.isna() & result.MINERAL.isna()).sum())
+    summary["excluded"] = excluded_intervals(grid, result.MINERAL)
     summary["model_notes"] = [
         "Archie assumes negligible conductive shale. Check Rw at formation temperature."
         if settings.sw_model == "archie" else
@@ -139,6 +141,12 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
     ]
     if settings.vsh_model == "larionov_older":
         summary["model_notes"].append("Larionov older rocks is empirical. Confirm age and GR endpoints.")
+    for name in ("Salt", "Coal"):
+        found = [i for i in summary["excluded"] if i["mineral"] == name]
+        if found:
+            summary["model_notes"].append(
+                f"{name} recognised in {len(found)} interval(s), {sum(i['thickness_m'] for i in found):.1f} m "
+                f"in total, from {found[0]['top']:.1f} {unit}. Left out of reservoir and pay.")
     scored = score_intervals(intervals["reservoir"])
     summary["unranked_reservoirs"] = len(intervals["reservoir"]) - len(scored)
 
@@ -150,7 +158,8 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
         well_id, summary, quality, zones, scored, intervals["pay"], interpretation, zone_text
     )
     # Object dtype prevents pandas from silently converting None back to NaN.
-    result = result.replace([np.inf, -np.inf], np.nan)
+    numeric = result.select_dtypes("number").columns
+    result[numeric] = result[numeric].replace([np.inf, -np.inf], np.nan)
     records = result.astype(object).where(result.notna(), None).to_dict(orient="records")
     return {
         "well_id": well_id, "data_quality": quality, "summary": summary, "zones": zones,
