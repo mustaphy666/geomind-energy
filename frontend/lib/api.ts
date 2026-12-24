@@ -107,10 +107,62 @@ export async function session(token = "") {
   key = token;
   return true;
 }
-export async function apiFetch(url:string, init:RequestInit={}) {
+async function send(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
   if (key) headers.set("Authorization","Bearer "+key);
   return fetch(url,{...init,headers,redirect:"error"});
+}
+
+// Small servers can restart and lose uploads. The page keeps this session's
+// files, so it can send one again instead of failing with "not found".
+const files = new Map<string, FormData>();
+const replaced = new Map<string, Promise<string>>();
+const problem = (status: number, detail: string) => Response.json({ detail }, { status });
+
+async function upload(body: FormData) {
+  const response = await send(API_URL + "/welllogs/upload", { method: "POST", body });
+  if (!response.ok) throw new Error("Upload failed");
+  return (await response.json()).well_id as string;
+}
+
+async function serverBack() {
+  for (let i = 0; i < 15; i++) {
+    await new Promise((done) => setTimeout(done, 5000));
+    if ((await fetch(API_URL + "/", { cache: "no-store" }).catch(() => null))?.ok) return true;
+  }
+  return false;
+}
+
+export async function apiFetch(url: string, init: RequestInit = {}) {
+  if (url === API_URL + "/welllogs/upload" && init.body instanceof FormData) {
+    const response = await send(url, init);
+    if (response.ok) files.set((await response.clone().json()).well_id, init.body);
+    return response;
+  }
+  const well = url.match(/\/petrophysics\/(?:analyze|uncertainty|trust)\/([\w-]+)$/)?.[1];
+  if (!well) return send(url, init);
+
+  const current = async () => url.replace(well, (await replaced.get(well)) ?? well);
+  let used = await current();
+  let response = await send(used, init);
+  if ([502, 503, 504].includes(response.status)) {
+    if (!await serverBack()) return problem(503, "The server is not responding. Wait a minute, then try again.");
+    used = await current();
+    response = await send(used, init);
+    if (!response.ok && response.status >= 500) return problem(503, "The server stopped during this step. Try again.");
+  }
+  if (response.status !== 404) return response;
+
+  const file = files.get(well);
+  if (!file) return problem(404, "The server no longer has this file. Upload the well again.");
+  // Several requests may notice at once. Only the first one uploads.
+  if (used === await current()) replaced.set(well, upload(file));
+  try {
+    return await send(await current(), init);
+  } catch {
+    replaced.delete(well);
+    return problem(503, "The server lost this file and it could not be sent again. Upload the well again.");
+  }
 }
 
 export async function runUncertainty(

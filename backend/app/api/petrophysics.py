@@ -170,8 +170,9 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
     }
 
 
+# A plain function runs in a worker thread, so a long run does not freeze the server.
 @router.post("/uncertainty/{well_id}")
-async def net_pay_uncertainty(request: Request, well_id: str, settings: UncertaintyRequest):
+def net_pay_uncertainty(request: Request, well_id: str, settings: UncertaintyRequest):
     """Propagate parameter uncertainty (Rw, m, n, GR endpoints, matrix density) into net pay."""
     if not well_id.isascii() or not well_id.replace("-", "").replace("_", "").isalnum():
         raise HTTPException(404, "Well log not found.")

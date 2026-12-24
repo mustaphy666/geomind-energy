@@ -162,11 +162,16 @@ def unfamiliarity(d, model):
     X[:, 0] = np.clip(X[:, 0], 0, 300)
     Z = ((np.where(np.isnan(X), model["median"], X) - model["median"]) / model["iqr"]).astype("float32")
     ref = model["reference"]; ref2 = (ref ** 2).sum(1); out = np.empty(len(Z))
-    for i in range(0, len(Z), 1000):
-        q = Z[i:i + 1000]
-        dist = (q ** 2).sum(1)[:, None] + ref2 - 2 * q @ ref.T
-        near = np.partition(dist, 4, axis=1)[:, :5]
-        out[i:i + 1000] = np.sqrt(np.maximum(near, 0)).mean(1)
+    # Small batches keep peak memory near 50 MB. Batches of 1000 needed over 600 MB,
+    # which crashes a 512 MB server and loses the uploaded wells.
+    for i in range(0, len(Z), 64):
+        q = Z[i:i + 64]
+        dist = q @ ref.T
+        dist *= -2
+        dist += (q ** 2).sum(1)[:, None]
+        dist += ref2
+        dist.partition(4, axis=1)
+        out[i:i + 64] = np.sqrt(np.maximum(dist[:, :5], 0)).mean(1)
     return np.searchsorted(model["distances"], out) / len(model["distances"])
 
 
