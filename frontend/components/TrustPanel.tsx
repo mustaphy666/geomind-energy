@@ -11,7 +11,7 @@ interface Interval {
   predicted: string; expected_accuracy: number | null;
 }
 interface TrustResult {
-  shares: Record<Light, number>; validation: Record<Light, number>; expected_accuracy: number;
+  shares: Record<Light, number>; validation: Record<Light, number | null>; tested_without: string[]; expected_accuracy: number;
   warnings: string[]; intervals: Interval[]; depth_unit: string; notes: string[];
   curves_used: Record<string, string>;
 }
@@ -22,6 +22,9 @@ const LIGHTS: Record<Light, { label: string; color: string }> = {
   red: { label: "Don't trust", color: "#f87171" },
 };
 const ORDER: Light[] = ["green", "yellow", "red"];
+const LOG_NAMES: Record<string, string> = {
+  RHOB: "density", NPHI: "neutron", DTC: "sonic", RDEP: "resistivity", PEF: "photoelectric",
+};
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 function Track({ intervals, unit }: { intervals: Interval[]; unit: string }) {
@@ -104,10 +107,15 @@ export default function TrustPanel({ wellId, rtCurve, nphiCurve }: {
                   <span className="h-3 w-3 rounded-full" style={{ background: LIGHTS[l].color }} />{LIGHTS[l].label}
                 </dt>
                 <dd className="mt-1 text-xl font-medium">{pct(result.shares[l])} <span className="text-sm font-normal text-gray-400">of this well</span></dd>
-                <dd className="mt-1 text-xs text-gray-500">Correct {pct(result.validation[l])} of the time in testing</dd>
+                <dd className="mt-1 text-xs text-gray-500">{result.validation[l] === null ? "Too few cases to test" : `Correct ${pct(result.validation[l])} of the time in testing`}</dd>
               </div>
             ))}
           </dl>
+          {result.tested_without.length > 0 && (
+            <p className="text-sm text-gray-400">
+              These figures are for wells without {result.tested_without.map((c) => LOG_NAMES[c] ?? c).join(", ")} logs, like this one.
+            </p>
+          )}
           <div className="flex flex-wrap gap-8">
             <Track intervals={result.intervals} unit={result.depth_unit} />
             <div className="min-w-64 flex-1">

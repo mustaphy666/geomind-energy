@@ -26,6 +26,7 @@ GREEN, RED, NOVEL = 0.80, 0.50, 0.95
 WELL_WARNING = 0.60
 BANDS = np.array([0, .4, .5, .6, .7, .8, .9, 1.01])
 CURVES = ["GR", "RHOB", "NPHI", "DTC", "RDEP", "PEF"]
+OPTIONAL = ["RHOB", "NPHI", "DTC", "RDEP", "PEF"]
 ALIASES = {
     "GR": ["GR", "GRC", "GAMMA"], "RHOB": ["RHOB", "RHOZ", "DEN"],
     "NPHI": ["NPHI", "TNPH", "NPOR", "CNL"], "DTC": ["DTC", "DT", "DTCO", "AC"],
@@ -110,6 +111,22 @@ def to_model_spacing(df, unit):
     return out, grid, metres
 
 
+def relative_gamma(gr, step_m=STEP_M):
+    """Gamma ray judged against this well's own clean and shaly levels.
+
+    A reading of 60 API is sand in one well and shale in another. The columns are
+    position between the well's 10th and 90th percentiles, the same within a
+    150 m window, and distance below the local shale level.
+    """
+    s = pd.Series(np.asarray(gr, float)).clip(0, 300)
+    low, high = s.quantile(.1), s.quantile(.9)
+    window = s.rolling(int(150 / step_m) | 1, center=True, min_periods=int(15 / step_m))
+    near_low, near_high = window.quantile(.1), window.quantile(.9)
+    return np.column_stack([
+        (s - low) / max(high - low, 10), (s - near_low) / (near_high - near_low).clip(lower=10),
+        s - near_high]).astype("float32")
+
+
 def features(logs):
     d = logs[CURVES].copy()
     d["RDEP"] = np.log10(d.RDEP.clip(lower=0.01))
@@ -118,7 +135,8 @@ def features(logs):
     for c in CURVES + ["NPHI_RHOB"]:
         r = d[c].rolling(WINDOW, center=True, min_periods=1)
         cols += [d[c], r.mean(), r.std(), d[c].diff().fillna(0)]
-    return np.column_stack(cols).astype("float32"), d
+    X = np.column_stack(cols).astype("float32")
+    return np.column_stack([X, relative_gamma(logs.GR)]), d
 
 
 def predict_proba(X, model):
@@ -165,6 +183,13 @@ def traffic_lights(proba, novelty, few_logs, table, step_m=STEP_M):
     return np.where(red, 2, np.where(expected >= GREEN, 0, 1)), expected, novel
 
 
+def tested_accuracy(logs, model):
+    """Accuracy by light on held-out wells with the same logs hidden."""
+    absent = [c for c in OPTIONAL if logs[c].notna().mean() < 0.5]
+    key = sum(1 << i for i, c in enumerate(OPTIONAL) if c in absent)
+    return model["validated"][key], absent
+
+
 def assess_trust(las, unit, rt_curve=None, nphi_curve=None):
     model = load_model()
     raw, chosen = curves_from_las(las, rt_curve, nphi_curve)
@@ -192,6 +217,7 @@ def assess_trust(las, unit, rt_curve=None, nphi_curve=None):
             "reason": text[reason[a]], "predicted": names[int(calls.argmax())],
             "expected_accuracy": None if reason[a] in (1, 2) else float(expected[a:b].mean()),
         })
+    tested, absent = tested_accuracy(logs, model)
     average = float(expected.mean()); missing = [c for c in CURVES if c not in chosen]
     warnings = []
     if average < WELL_WARNING:
@@ -204,9 +230,10 @@ def assess_trust(las, unit, rt_curve=None, nphi_curve=None):
         "shares": {str(n): float((light == i).mean()) for i, n in enumerate(LIGHTS)},
         "expected_accuracy": average, "warnings": warnings, "intervals": intervals,
         "depth_unit": depth_unit_name(unit), "curves_used": chosen,
-        "validation": {str(n): float(v) for n, v in zip(LIGHTS, model["validated"])},
+        "validation": {str(n): None if np.isnan(v) else float(v) for n, v in zip(LIGHTS, tested)},
+        "tested_without": absent,
         "notes": [
-            "Trained only on Norwegian North Sea wells. Not tested in any other basin.",
+            "Trained on Norwegian wells and checked on Dutch ones. Not tested outside the North Sea.",
             "Percentages come from wells kept out of training. Some bad wells still pass: "
             "in testing, the worst well was not caught by the whole-well warning.",
         ],

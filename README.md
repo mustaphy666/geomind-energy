@@ -160,9 +160,11 @@ A lithology model always gives an answer, even when it is guessing. This check m
 - **Check (yellow):** a geologist should review the call.
 - **Don't trust (red):** the logs look unlike the training wells, too few logs are present, or the model is usually wrong on calls like this.
 
-The model was trained on 118 Norwegian North Sea wells (FORCE 2020). Tested on wells kept out of training, its predictions were right 90% of the time in green, 70% in yellow and 47% in red. Halite was never taught to the model, and 98% of it came out red.
+The model was trained on 118 Norwegian North Sea wells (FORCE 2020). Tested on wells kept out of training, its predictions were right 91% of the time in green, 70% in yellow and 49% in red. Halite was never taught to the model, and all of it came out red. Gamma ray is judged against each well's own shale level. When logs are missing, the app shows the accuracy measured with those logs hidden: without resistivity and photoelectric logs, green falls to 86%.
 
-Limits: it has not been tested in any other basin. In testing, 5 of 116 wells had green zones that were right less than 70% of the time, and the whole-well warning caught 11 of the 15 worst wells. It needs gamma ray, and logs sampled every 0.31 m or finer.
+On 10 Dutch North Sea wells with matching rock labels and no resistivity log, green zones were right 97% of the time. Most of them were shale, and near-equivalent rock names such as chalk and limestone counted as correct. The gamma ray change was prompted by errors seen in these wells, so they are not a fully independent test of it.
+
+Limits: it has not been tested outside the North Sea. Sandstone is often missed when its gamma ray is close to shale, and tuff is usually called shale. In testing, 5 of 116 wells had green zones that were right less than 70% of the time, and the whole-well warning caught 10 of the 15 worst wells. It needs gamma ray, and logs sampled every 0.31 m or finer.
 
 `POST /petrophysics/trust/{well_id}` returns the intervals, reasons and warnings. The demo log `backend/tests/fixtures/FORCE_17_11-1_salt.las` is a slice of the FORCE 2020 dataset (Bormann et al., 2020, doi:10.5281/zenodo.4351156) and contains data under the Norwegian Licence for Open Government Data (NLOD) 2.0.
 
