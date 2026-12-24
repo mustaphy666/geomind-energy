@@ -85,6 +85,8 @@ Technical Formation Evaluation Report
 - [Problem Statement](#-problem-statement)
 - [What GeoMind Energy Does](#-what-geomind-energy-does)
 - [Core Features](#core-features)
+- [Net-Pay Uncertainty](#net-pay-uncertainty-monte-carlo)
+- [Lithology Trust Check](#lithology-trust-check)
 - [AI-Assisted Formation Interpretation](#ai-assisted-formation-interpretation)
 - [Formation Evaluation Workflow](#formation-evaluation-workflow)
 - [Automated Technical Reporting](#automated-technical-reporting)
@@ -106,7 +108,7 @@ Technical Formation Evaluation Report
 Accepts LAS-format well-log files and extracts available well-log curves for downstream formation evaluation. Built to handle real-world datasets where curve availability and data quality vary.
 
 ### 2. Data Quality Assessment
-Examines the supplied well-log data prior to evaluation to identify potential data-quality issues and assess suitability for the implemented workflow.
+Examines the supplied well-log data prior to evaluation. Beyond curve completeness it checks physical plausibility (null sentinels, unit errors), constant curves, and spikes, and caps the overall status when a required curve is missing or the data look wrong, so a complete-but-bad log is never rated excellent.
 
 ### 3. Petrophysical Evaluation
 Processes calculated petrophysical parameters, including:
@@ -129,6 +131,46 @@ Flags intervals satisfying the implemented petrophysical criteria for candidate 
 
 ### 7. Reservoir / Interval Scoring
 Provides interval-level scoring so interpreted zones can be compared and ranked by their calculated characteristics.
+
+---
+
+## Net-Pay Uncertainty (Monte Carlo)
+
+A single net-pay number hides how much it depends on inputs nobody knows exactly. GeoMind repeats the **same deterministic workflow** hundreds of times, drawing Rw, the Archie exponents (m, n), the GR clean and shale endpoints, and matrix density from triangular ranges around your base values. Cutoffs stay fixed because they are decisions, not measurements.
+
+`POST /petrophysics/uncertainty/{well_id}` accepts the usual petrophysics settings plus `draws` (10 to 1000), `seed`, and optional `ranges`, and returns:
+
+- Net-pay P10 / P50 / P90, mean, min, max, and the base case
+- Per-interval net-pay spread and the probability each interval holds any pay
+- Per-sample pay probability along depth (ready to plot beside the log)
+- Rank-correlation sensitivity, showing which parameter moves the answer most
+- A fixed seed, so every run is reproducible
+
+Example on the bundled **synthetic** Demo01 well (illustrative, not field data): base net pay 6 m, P10 3 m, P50 6 m, P90 6 m. The second interval survives in about 88% of draws, and the Archie cementation exponent `m` dominates the spread. A single deterministic run would have reported only "6 m".
+
+The spread reflects the declared ranges only. It does not capture model error, borehole effects, or geological heterogeneity, and a probability here refers to the candidate-pay criteria, never to hydrocarbon presence.
+
+---
+
+### Salt and coal
+
+Salt and coal have low density, so simple cutoffs mistake them for porous, oil-bearing rock. GeoMind recognises them from density, sonic, neutron and gamma ray, leaves them out of pay, and says so. On well 17/11-1 this removed 77 m of salt from the evaluation. Possible pay that falls in a red trust zone stays in the table, marked "Looks like pay, but don't trust it".
+
+## Lithology Trust Check
+
+A lithology model always gives an answer, even when it is guessing. This check marks each part of a well:
+
+- **Trust (green):** similar calls were usually right.
+- **Check (yellow):** a geologist should review the call.
+- **Don't trust (red):** the logs look unlike the training wells, too few logs are present, or the model is usually wrong on calls like this.
+
+The model was trained on 118 Norwegian North Sea wells (FORCE 2020). Tested on wells kept out of training, its predictions were right 91% of the time in green, 70% in yellow and 49% in red. Halite was never taught to the model, and all of it came out red. Gamma ray is judged against each well's own shale level. When logs are missing, the app shows the accuracy measured with those logs hidden: without resistivity and photoelectric logs, green falls to 86%.
+
+On 10 Dutch North Sea wells with matching rock labels and no resistivity log, green zones were right 97% of the time. Most of them were shale, and near-equivalent rock names such as chalk and limestone counted as correct. The gamma ray change was prompted by errors seen in these wells, so they are not a fully independent test of it.
+
+Limits: it has not been tested outside the North Sea. Sandstone is often missed when its gamma ray is close to shale, and tuff is usually called shale. In testing, 5 of 116 wells had green zones that were right less than 70% of the time, and the whole-well warning caught 10 of the 15 worst wells. It needs gamma ray, and logs sampled every 0.31 m or finer.
+
+`POST /petrophysics/trust/{well_id}` returns the intervals, reasons and warnings. The demo log `backend/tests/fixtures/FORCE_17_11-1_salt.las` is a slice of the FORCE 2020 dataset (Bormann et al., 2020, doi:10.5281/zenodo.4351156) and contains data under the Norwegian Licence for Open Government Data (NLOD) 2.0.
 
 ---
 

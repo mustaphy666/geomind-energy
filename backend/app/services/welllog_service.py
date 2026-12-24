@@ -126,4 +126,12 @@ def las_to_dataframe(las: lasio.LASFile, *, rt_curve="RT", nphi_curve=None) -> p
             data["RHOB"] = data.RHOB / 1000
         elif unit not in {"g/c3", "g/cc", "g/cm3", "g/cm^3", "gm/cc"}:
             raise ValueError(f"Unsupported density unit: {unit}")
+    # Sonic helps to recognise salt. An unknown unit is ignored, never guessed.
+    sonic = next((c for c in ("DTC", "DT", "DTCO", "AC") if c in data), None)
+    if sonic and "SONIC" not in data:
+        unit = str(las.curves[sonic].unit or "").strip().lower()
+        scale = {"us/f": 1, "us/ft": 1, "usec/ft": 1, "µs/ft": 1,
+                 "us/m": 0.3048, "usec/m": 0.3048, "µs/m": 0.3048}.get(unit)
+        if scale:
+            data["SONIC"] = data[sonic] * scale
     return data.replace([np.inf, -np.inf], np.nan)

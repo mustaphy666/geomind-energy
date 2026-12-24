@@ -2,6 +2,7 @@ import json
 """Exercise the real workspace against local servers. No AI keys are needed."""
 from io import BytesIO
 from pathlib import Path
+from unicodedata import normalize
 
 from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
@@ -22,37 +23,43 @@ def check(page, unit, coordinate):
     expect(page.get_by_text(f"Demo01_{unit}.las", exact=True)).to_be_visible()
     run = page.get_by_role("button", name="Run Formation Evaluation")
     expect(run).to_be_visible()
+    page.get_by_text("Advanced settings", exact=False).click()
     expect(page.get_by_role("checkbox", name="Include optional AI")).not_to_be_checked()
     run.click()
-    table = page.get_by_role("table", name="Candidate pay")
-    rows = table.locator("tbody tr")
+    table = page.get_by_role("table", name="Intervals")
+    rows = table.locator('tbody tr[data-kind="pay"]')
     expect(rows).to_have_count(2)
-    expect(rows.first.locator("td").nth(1)).to_have_text(coordinate)
+    expect(rows.first.locator("td").nth(1)).to_have_text(f"{float(coordinate.split()[0]):.1f} {unit}")
     for row in rows.all():
-        expect(row.locator("td").nth(3)).to_have_text("3.000 m")
-        expect(row.locator("td").nth(4)).to_have_text("3.000 m")
-        expect(row.locator("td").nth(5)).to_have_text("100.0%")
-    expect(page.get_by_text("6.000 m", exact=True).first).to_be_visible()
+        expect(row.locator("td").nth(3)).to_have_text("3.0 m")
+        expect(row.locator("td").nth(4)).to_have_text("3.0 m")
+    summary = page.get_by_role("region", name="Summary")
+    expect(summary).to_contain_text("6.0 m")
+    expect(summary).to_contain_text("Trust check not available", timeout=30_000)
     expect(page.locator(".js-plotly-plot")).to_contain_text(f"Depth ({unit})", timeout=60_000)
     with page.expect_download() as download:
         page.get_by_role("button", name="Download PDF").click()
     pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
     text = " ".join(p.extract_text() for p in pdf.pages)
     assert coordinate in text and "Net pay 6.000 m" in text
+    page.get_by_text("How sure is the net pay?").click()
+    page.get_by_role("button", name="Run analysis").click()
+    expect(page.get_by_text("Interval stability")).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("What moves the answer")).to_be_visible()
     if unit == "m":
         page.get_by_label("Project name").fill("Reference")
         page.get_by_role("button", name="Save evaluation").click()
         expect(page.get_by_text("Evaluation saved", exact=True)).to_be_visible()
+    page.get_by_text("Compare two sets of settings").click()
     page.get_by_role("button", name="Save baseline A").click()
     expect(page.get_by_text("Explain changes (0 samples)")).to_be_visible()
     page.get_by_label("Max Sw", exact=True).fill("0.50")
     expect(page.get_by_text("Settings changed.", exact=False)).to_be_visible()
     run.click()
     expect(rows).to_have_count(1)
-    expect(page.get_by_text("3 / 4", exact=True)).to_be_visible()
     page.get_by_text("Explain changes (3 samples)").click()
     expect(page.get_by_text("A2 disappeared")).to_be_visible()
-    expect(page.locator("details").get_by_text("Sw above cutoff")).to_have_count(2)
+    expect(page.locator("#comparison details").get_by_text("Sw above cutoff")).to_have_count(2)
     with page.expect_download() as export:
         page.get_by_role("button", name="Export comparison JSON").click()
     report = json.loads(export.value.path().read_bytes())
@@ -62,7 +69,7 @@ def check(page, unit, coordinate):
     page.get_by_label("Minimum gross (m)", exact=True).fill("1")
     run.click()
     expect(rows).to_have_count(2)
-    expect(page.get_by_text("4.000 m", exact=True).first).to_be_visible()
+    expect(summary).to_contain_text("4.0 m")
     expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
     page.get_by_role("button", name="Toggle full screen").click()
     page.wait_for_function("!!document.fullscreenElement")
@@ -81,14 +88,17 @@ def check(page, unit, coordinate):
     except AssertionError:
         print("Restore state", page.locator("body").inner_text()[:1200])
         raise
+    page.get_by_text("Compare two sets of settings").click()
     expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
     printed = PdfReader(BytesIO(page.pdf(format="A4")))
-    content = " ".join(p.extract_text() for p in printed.pages)
+    # Some fonts print "ff" as one joined character. NFKC turns it back into letters.
+    content = normalize("NFKC", " ".join(p.extract_text() for p in printed.pages))
     assert "Sw above cutoff" in content and "Upload Well Log" not in content, content[:500]
     print(f"PASS {unit} fullscreen, saved project, reload, restore and comparison PDF")
     page.get_by_role("button", name="Clear baseline").click()
     expect(page.get_by_role("button", name="Save baseline A")).to_be_visible()
     page.get_by_role("button", name="Save baseline A").click()
+    page.get_by_text("Advanced settings", exact=False).click()
     page.get_by_label("Shale model").select_option("larionov_older")
     page.get_by_label("Saturation model").select_option("indonesia")
     page.get_by_label("Shale porosity (fraction)").fill("0.1")
@@ -102,6 +112,28 @@ def check(page, unit, coordinate):
     print(f"PASS {unit} shale models, effective porosity and crossplots")
     print(f"PASS Interpretation Lab comparison and export {unit}")
     print(f"PASS {unit} upload, plot, table, PDF and 6 to 3 to 4 m sensitivity")
+
+
+def check_trust(page):
+    page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
+    upload = page.get_by_role("button", name="Upload Well Log")
+    expect(upload).to_be_enabled()
+    with page.expect_file_chooser() as picker:
+        upload.click()
+    picker.value.set_files(FIXTURES / "FORCE_17_11-1_salt.las")
+    page.get_by_role("button", name="Run Formation Evaluation").click()
+    summary = page.get_by_role("region", name="Summary")
+    expect(summary).to_contain_text("Salt found", timeout=60_000)
+    expect(summary).to_contain_text("is in red zones", timeout=60_000)
+    expect(page.get_by_role("table", name="Intervals")).to_contain_text("Looks like pay, but don't trust it")
+    panel = page.get_by_role("region", name="Lithology trust check")
+    panel.get_by_text("Thickest zones to review", exact=False).click()
+    expect(panel.get_by_role("table", name="Zones to review")).to_contain_text("unlike the training wells")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download PDF").click()
+    text = " ".join(p.extract_text() for p in PdfReader(BytesIO(download.value.path().read_bytes())).pages)
+    assert "Salt recognised" in text and "trust check is red" in " ".join(text.split()), text[:1500]
+    print("PASS salt left out of pay, red pay flagged on page and in PDF")
 
 
 if __name__ == "__main__":
@@ -132,8 +164,8 @@ if __name__ == "__main__":
         with page.expect_request("**/petrophysics/analyze/*") as request:
             sample.click()
         assert request.value.post_data_json["include_ai"] is False
-        expect(page.get_by_role("table", name="Candidate pay").locator("tbody tr")).to_have_count(2)
-        expect(page.get_by_text("6.000 m", exact=True).first).to_be_visible()
+        expect(page.get_by_role("table", name="Intervals").locator('tbody tr[data-kind="pay"]')).to_have_count(2)
+        expect(page.get_by_role("region", name="Summary")).to_contain_text("6.0 m")
         page.screenshot(path="/tmp/views/evaluation.png")
         print("PASS demo retry, offline settings and two pay intervals")
         for unit, coordinate in [("m", "1000.000 m"), ("ft", "3280.840 ft")]:
@@ -185,4 +217,5 @@ if __name__ == "__main__":
             assert paths[0] == paths[1] and paths[0] != previous, paths
             previous = paths[0]
         print("PASS bulk LAS limit, partial success, duplicate protection and mixed-unit curve alignment")
+        check_trust(page)
         browser.close()
