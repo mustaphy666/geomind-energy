@@ -1,6 +1,7 @@
 """Trust check: salt, spacing, units and API behaviour on a real FORCE 2020 slice."""
 import asyncio
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import chdir
 from pathlib import Path
@@ -8,9 +9,10 @@ from pathlib import Path
 import httpx
 import lasio
 import numpy as np
+import pandas as pd
 
 from app.main import app
-from app.services.trust_service import assess_trust, relative_gamma
+from app.services.trust_service import assess_trust, load_model, relative_gamma, unfamiliarity
 
 FIX = Path(__file__).resolve().parent / "fixtures"
 SALT = FIX / "FORCE_17_11-1_salt.las"
@@ -94,6 +96,15 @@ class TrustTests(unittest.TestCase):
     def test_coarse_log_refused(self):
         with self.assertRaisesRegex(ValueError, "apart"):
             assess_trust(lasio.read(str(FIX / "Demo01_m.las")), "m")
+
+    def test_memory_fits_a_small_server(self):
+        model = load_model()
+        logs = pd.DataFrame(np.tile([[60, 2.3, .3, 100, .3]], (3000, 1)), columns=["GR", "RHOB", "NPHI", "DTC", "RDEP"])
+        tracemalloc.start()
+        unfamiliarity(logs, model)
+        peak = tracemalloc.get_traced_memory()[1] / 1e6
+        tracemalloc.stop()
+        self.assertLess(peak, 100)
 
     def test_api(self):
         async def call():

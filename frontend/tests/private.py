@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright, expect
+
+LOGS = Path(__file__).resolve().parents[2] / "backend" / "private_logs"
 
 with sync_playwright() as driver:
     browser = driver.chromium.launch(channel="chrome")
@@ -14,8 +18,15 @@ with sync_playwright() as driver:
         expect(page.get_by_role("button", name="Restore")).to_have_count(0)
         if key == "alice":
             page.get_by_role("button", name="Run sample well").click()
+            # A restarted server loses its uploads. The page should send the file again.
+            for log in LOGS.glob("alice/*.las"):
+                log.unlink()
+            page.get_by_text("How sure is the net pay?").click()
+            page.get_by_role("button", name="Run analysis").click()
+            expect(page.get_by_text("Interval stability")).to_be_visible(timeout=60_000)
+            assert len(list(LOGS.glob("alice/*.las"))) == 1
             page.get_by_role("button", name="Save evaluation").click()
             expect(page.get_by_role("button", name="Restore")).to_be_visible()
         page.get_by_role("button", name="Sign out").click()
     browser.close()
-    print("PASS private sign-in, sample evaluation and session separation")
+    print("PASS private sign-in, sample evaluation and session separation, and recovery of a lost upload")
