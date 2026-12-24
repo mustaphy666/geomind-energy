@@ -72,6 +72,7 @@ jobs:
           kill "$api"
           wait "$api" || true
           export GEOMIND_ACCESS_KEYS=$(python -c 'import hashlib,json; print(json.dumps({x:hashlib.sha256(x.encode()).hexdigest() for x in ["alice","bob"]}))')
+          export GEOMIND_GUEST=1
           (cd ../backend && exec python -m uvicorn app.main:app --host 127.0.0.1) >> /tmp/api.log 2>&1 &
           api=$!
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8000/ >/dev/null

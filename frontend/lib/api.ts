@@ -105,8 +105,15 @@ export async function session(token = "") {
   const {account} = await response.json();
   if (token && !account) throw Error("Private mode unavailable");
   key = token;
+  guest = account === "guest";
   return true;
 }
+export async function guestOpen() {
+  const response = await fetch(API_URL + "/", { cache: "no-store" }).catch(() => null);
+  return Boolean(response?.ok && (await response.json()).guest);
+}
+let guest = false;
+export function isGuest() { return guest; }
 async function send(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
   if (key) headers.set("Authorization","Bearer "+key);

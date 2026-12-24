@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
-import { API_URL, analyzeWell, apiFetch, isPrivate, runTrustCheck, session } from "@/lib/api";
+import { API_URL, analyzeWell, apiFetch, guestOpen, isGuest, isPrivate, runTrustCheck, session } from "@/lib/api";
 import { lengthLabel } from "@/lib/measurements";
 import type { TrustResult } from "@/lib/trust";
 import { reportNotes } from "@/lib/trust";
@@ -21,9 +21,14 @@ import WellUpload from "@/components/WellUpload";
 export default function Workspace() {
   const [state,set] = useState("Checking connection…");
   const [busy,wait] = useState(true);
+  const [guest,setGuest] = useState(false);
   async function enter(token="") {
     wait(true);
-    try { set(await session(token) ? "" : token ? "Invalid access key" : "Private workspace"); }
+    try {
+      const open = await session(token);
+      if (!open) setGuest(await guestOpen());
+      set(open ? "" : token ? "Invalid access key" : "Welcome");
+    }
     catch { set("Cannot connect. Check the server and retry."); }
     finally { wait(false); }
   }
@@ -38,9 +43,14 @@ export default function Workspace() {
     }}>
       <Link href="/">GeoMind Energy</Link>
       <h1 role="status" className="text-2xl">{state}</h1>
+      {busy && <p className="text-sm text-slate-300">The free server sleeps when nobody is using it. Waking up can take a minute.</p>}
+      {!busy && guest && <div className="space-y-2 border-b border-white/10 pb-6">
+        <button type="button" onClick={()=>void enter("guest")} className="w-full rounded-lg bg-teal-200 px-5 py-3 font-semibold text-teal-950">Try it as a guest</button>
+        <p className="text-sm text-slate-300">No account needed. A real well is ready to run.</p>
+      </div>}
       {!busy && <><label className="block">Access key
         <input name="key" type="password" autoComplete="off" className="mt-2 w-full border p-3"/>
-      </label><button className="bg-teal-200 px-5 py-3 text-teal-950">Continue</button></>}
+      </label><button className="rounded-lg border border-teal-200 px-5 py-3 text-teal-200">Continue</button></>}
     </form>
   </main>;
 }
@@ -179,21 +189,21 @@ const handleDownloadPDF = async () => {
 
 
   const [demoError, setDemoError] = useState("");
-  async function demo() {
+  async function demo(name: string) {
     setDemoError("");
     setAnalyzingWell(true);
     try {
-      const sample = await fetch("/Demo01_m.las");
+      const sample = await fetch("/" + name);
       if (!sample.ok) throw Error("Demo file unavailable");
       const body = new FormData();
-      body.append("file", await sample.blob(), "Demo01_m.las");
+      body.append("file", await sample.blob(), name);
       const response = await apiFetch(API_URL + "/welllogs/upload", {method:"POST",body});
       if (!response.ok) throw Error("Demo upload failed");
       const info = await response.json();
       const settings = {...petroSettings,include_ai:false};
       const result = await analyzeWell(info.well_id,settings);
       restore({info,result,settings,baseline:null});
-    } catch (e) {
+    } catch {
       setDemoError("Could not run demo. Check the API connection and retry.");
     } finally { setAnalyzingWell(false); }
   }
@@ -227,7 +237,7 @@ const handleDownloadPDF = async () => {
       </header>
 
       <div className="mx-auto grid items-start gap-5 px-4 py-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside id="projects" className="scroll-mt-28 space-y-5 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-auto">
+        <aside id="projects" className="order-2 scroll-mt-28 lg:order-none space-y-5 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-auto">
           <WellUpload
             disabled={analyzingWell}
             onUploading={setUploadingWell}
@@ -258,17 +268,25 @@ const handleDownloadPDF = async () => {
               </p>
             )}
           {!wellInfo && <section id="demo" className="scroll-mt-24 mt-7 border-l-4 border-[#ad4822] bg-[#f6f4ed] p-6 text-[#193937]">
-            <h2 className="text-xl font-semibold">Explore a synthetic well</h2>
-            <p className="my-2 text-sm text-slate-700">Find two separate 3 m pay intervals. Then lower Max Sw to 0.50 and rerun to see what changes.</p>
-            <button disabled={analyzingWell || uploadingWell} className="rounded-lg bg-[#15584e] px-4 py-2 font-semibold text-white disabled:opacity-50" onClick={demo}>
-              {analyzingWell ? "Evaluating…" : "Run sample well"}
-            </button>
+            <h2 className="text-xl font-semibold">Try a real North Sea well</h2>
+            <p className="my-2 text-sm text-slate-700">Well 17/11-1 runs into salt, which simple cutoffs mistake for pay. See what GeoMind trusts and what it doesn&apos;t.</p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button disabled={analyzingWell || uploadingWell} className="rounded-lg bg-[#15584e] px-4 py-2 font-semibold text-white disabled:opacity-50" onClick={() => demo("North_Sea_17_11-1.las")}>
+                Run real well
+              </button>
+              <button disabled={analyzingWell || uploadingWell} className="text-sm underline underline-offset-4 disabled:opacity-50" onClick={() => demo("Demo01_m.las")}>
+                Run sample well
+              </button>
+            </div>
+            {analyzingWell && <p role="status" className="mt-3 text-sm">Evaluating. This can take up to a minute on the free server.</p>}
+            <p className="mt-3 text-xs text-slate-600">The sample well is small and synthetic. The real well contains FORCE 2020 data under NLOD 2.0.</p>
             {demoError && <p role="alert">{demoError}</p>}
           </section>}
             {!wellInfo && <div className="mt-8 max-w-2xl space-y-4 leading-7 text-slate-300">
               <h2 className="text-xl font-semibold text-white">Working with your own logs</h2>
               <p>For one well, choose <b>Upload Well Log</b>. Check the depth units and curve names before you run the evaluation.</p>
               <p>For two to six wells, use <b>Bulk LAS import</b> under Projects &amp; wells. Select the saved evaluations and choose <b>Compare wells</b>.</p>
+              {isGuest() && <p className="border-l-2 border-amber-300 pl-4 text-amber-100">You are a guest. Files you upload go to a shared demo server, so don&apos;t upload confidential logs.</p>}
               <p className="border-t border-white/20 pt-4 text-sm">Only upload files you have permission to share with the analysis server. Saved evaluations stay in this browser.</p>
             </div>}
             {wellInfo && (

@@ -32,7 +32,7 @@ export default function Home() {
           <h1 className="my-6 text-[clamp(2.9rem,5.3vw,5rem)] leading-[1.03] tracking-tight" style={{fontFamily:"Georgia, serif"}}>Where does the pay begin and end?</h1>
           <p className="max-w-md text-lg leading-8">Read your LAS curves, compare wells and see which depths drop out when you tighten a cutoff.</p>
           <Link className="my-7 inline-flex items-center gap-6 rounded bg-[#15584e] px-5 py-3 font-semibold text-white hover:bg-[#103b36]" href="/workspace">Open workspace <ArrowRight size={18}/></Link>
-          <p className="text-sm">No log handy? The demo includes a synthetic well.</p>
+          <p className="text-sm">No log handy? The demo includes a real North Sea well.</p>
         </section>
         <figure className="min-w-0 border-y-2 border-[#193937] py-4">
           <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
