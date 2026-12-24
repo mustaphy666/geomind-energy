@@ -2,6 +2,7 @@ import json
 """Exercise the real workspace against local servers. No AI keys are needed."""
 from io import BytesIO
 from pathlib import Path
+from unicodedata import normalize
 
 from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
@@ -90,7 +91,8 @@ def check(page, unit, coordinate):
     page.get_by_text("Compare two sets of settings").click()
     expect(page.get_by_text("Lost 2.000 m", exact=True)).to_be_visible()
     printed = PdfReader(BytesIO(page.pdf(format="A4")))
-    content = " ".join(p.extract_text() for p in printed.pages)
+    # Some fonts print "ff" as one joined character. NFKC turns it back into letters.
+    content = normalize("NFKC", " ".join(p.extract_text() for p in printed.pages))
     assert "Sw above cutoff" in content and "Upload Well Log" not in content, content[:500]
     print(f"PASS {unit} fullscreen, saved project, reload, restore and comparison PDF")
     page.get_by_role("button", name="Clear baseline").click()
