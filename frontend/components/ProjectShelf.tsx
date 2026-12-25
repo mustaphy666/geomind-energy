@@ -1,5 +1,6 @@
 "use client";
 
+import { curvePicks } from "@/lib/curves";
 import { isPrivate, API_URL, apiFetch, analyzeWell } from "@/lib/api";
 import { useRef, useEffect, useState } from "react";
 
@@ -71,13 +72,13 @@ export default function ProjectShelf({snapshot,restore,busy,batchSettings}: {
           const response = await apiFetch(API_URL + "/welllogs/upload",{method:"POST",body});
           if (!response.ok) throw Error("Upload rejected");
           const info = await response.json();
-          const result = await analyzeWell(info.well_id,settings);
+          const result = await analyzeWell(info.well_id,{...settings,...curvePicks(info)});
           const hash = result.summary.source_sha256;
           if (!hash || !Number.isFinite(result.summary.net_pay)) throw Error("Incomplete evaluation");
           if (seen.has(hash)) throw Error("Duplicate in batch");
           const id = crypto.randomUUID();
           const entry = {id,project:project.trim(),file:file.name,date:new Date().toISOString(),net:result.summary.net_pay};
-          await access("save","",{...entry,snapshot:{info,result,settings,baseline:null}});
+          await access("save","",{...entry,snapshot:{info,result,settings:{...settings,...curvePicks(info)},baseline:null}});
           seen.add(hash);
           ids.push(id);
           setEntries(old=>[...old,entry]);

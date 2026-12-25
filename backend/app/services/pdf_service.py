@@ -54,6 +54,8 @@ def generate_formation_pdf(report: dict) -> BytesIO:
               "Thickness follows the well path and includes sample support.")
     settings = summary.get("settings")
     if settings:
+        paragraph(f"Gamma ray {settings.get('gr_curve') or 'GR'}   |   "
+                  f"Density {settings.get('rhob_curve') or 'RHOB'}")
         paragraph(f"Resistivity {settings.get('rt_curve')}   |   "
                   f"Neutron {settings.get('nphi_curve') or 'density only'}   |   "
                   f"Max Vsh {percent(settings.get('vsh_cutoff'))}   |   "

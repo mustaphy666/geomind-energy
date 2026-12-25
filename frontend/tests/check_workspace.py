@@ -23,7 +23,7 @@ def check(page, unit, coordinate):
     expect(page.get_by_text(f"Demo01_{unit}.las", exact=True)).to_be_visible()
     run = page.get_by_role("button", name="Run Formation Evaluation")
     expect(run).to_be_visible()
-    page.get_by_text("Advanced settings", exact=False).click()
+    page.get_by_text("Advanced settings (Rw", exact=False).click()
     expect(page.get_by_role("checkbox", name="Include optional AI")).not_to_be_checked()
     run.click()
     table = page.get_by_role("table", name="Intervals")
@@ -98,7 +98,7 @@ def check(page, unit, coordinate):
     page.get_by_role("button", name="Clear baseline").click()
     expect(page.get_by_role("button", name="Save baseline A")).to_be_visible()
     page.get_by_role("button", name="Save baseline A").click()
-    page.get_by_text("Advanced settings", exact=False).click()
+    page.get_by_text("Advanced settings (Rw", exact=False).click()
     page.get_by_label("Shale model").select_option("larionov_older")
     page.get_by_label("Saturation model").select_option("indonesia")
     page.get_by_label("Shale porosity (fraction)").fill("0.1")
@@ -134,6 +134,46 @@ def check_trust(page):
     text = " ".join(p.extract_text() for p in PdfReader(BytesIO(download.value.path().read_bytes())).pages)
     assert "Salt recognised" in text and "trust check is red" in " ".join(text.split()), text[:1500]
     print("PASS salt left out of pay, red pay flagged on page and in PDF")
+
+
+def check_other_names(page):
+    """A file from another company: different curve names and a blank density unit."""
+    text = (FIXTURES / "FORCE_17_11-1_salt.las").read_text()
+    def upload(renames):
+        content = text
+        for old, new in renames.items():
+            assert old in content, old
+            content = content.replace(old, new, 1)
+        page.goto("http://localhost:3000/workspace", wait_until="domcontentloaded", timeout=120_000)
+        button = page.get_by_role("button", name="Upload Well Log")
+        expect(button).to_be_enabled()
+        with page.expect_file_chooser() as picker:
+            button.click()
+        picker.value.set_files({"name": "other.las", "mimeType": "text/plain", "buffer": content.encode()})
+        expect(page.get_by_text("Logs in this file:")).to_be_visible()
+    header = {n: next(l for l in text.splitlines() if l.split(".")[0].strip() == n and ":" in l) for n in ("GR", "RHOB", "RT")}
+    run = page.get_by_role("button", name="Run Formation Evaluation")
+
+    upload({header["GR"]: header["GR"].replace("GR", "SGR", 1), header["RHOB"]: header["RHOB"].replace("RHOB", "RHOZ", 1).replace("g/cm3", ""),
+            header["RT"]: header["RT"].replace("RT", "ILD", 1)})
+    expect(page.get_by_text("general values, not values measured", exact=False)).to_be_visible()
+    run.click()
+    summary = page.get_by_role("region", name="Summary")
+    expect(summary).to_contain_text("gamma ray SGR, density RHOZ, resistivity ILD", timeout=60_000)
+    expect(summary).to_contain_text("RHOZ has no unit. Read as g/cc")
+    expect(summary).to_contain_text("in red zones", timeout=60_000)
+
+    # An unknown name is never guessed. The user has to choose it.
+    upload({header["RT"]: header["RT"].replace("RT", "XYZ1", 1)})
+    expect(run).to_be_disabled()
+    page.get_by_label("Resistivity curve").select_option("XYZ1")
+    expect(run).to_be_enabled()
+
+    # Without a density log there is nothing to choose, so the page says so.
+    upload({header["RHOB"]: header["RHOB"].replace("RHOB", "ABC", 1).replace("g/cm3", "xyz")})
+    expect(page.get_by_text("This file has no density log", exact=False)).to_be_visible()
+    expect(run).to_be_disabled()
+    print("PASS other curve names, blank density unit, unknown and missing logs")
 
 
 if __name__ == "__main__":
@@ -218,4 +258,5 @@ if __name__ == "__main__":
             previous = paths[0]
         print("PASS bulk LAS limit, partial success, duplicate protection and mixed-unit curve alignment")
         check_trust(page)
+        check_other_names(page)
         browser.close()

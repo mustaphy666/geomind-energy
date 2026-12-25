@@ -102,10 +102,12 @@ export async function session(token = "") {
   });
   if (response.status===401) return false;
   if (!response.ok) throw Error("Connection failed");
-  const {account} = await response.json();
+  const {account, feedback_form_id} = await response.json();
   if (token && !account) throw Error("Private mode unavailable");
   key = token;
   guest = account === "guest";
+  feedbackId = guest && typeof feedback_form_id === "string" && /^[a-zA-Z0-9]{6,16}$/.test(feedback_form_id)
+    ? feedback_form_id : "";
   return true;
 }
 export async function guestOpen() {
@@ -113,6 +115,8 @@ export async function guestOpen() {
   return Boolean(response?.ok && (await response.json()).guest);
 }
 let guest = false;
+let feedbackId = "";
+export function feedbackFormId() { return feedbackId; }
 export function isGuest() { return guest; }
 async function send(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
@@ -202,11 +206,14 @@ export async function runUncertainty(
   return response.json();
 }
 
-export async function runTrustCheck(wellId: string, rt_curve?: string, nphi_curve?: string | null) {
+export async function runTrustCheck(wellId: string, settings: {
+  rt_curve?: string | null; nphi_curve?: string | null; gr_curve?: string | null; rhob_curve?: string | null;
+}) {
+  const { rt_curve, nphi_curve, gr_curve, rhob_curve } = settings;
   const response = await apiFetch(`${API_URL}/petrophysics/trust/${wellId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rt_curve: rt_curve || null, nphi_curve: nphi_curve || null }),
+    body: JSON.stringify({ rt_curve: rt_curve || null, nphi_curve: nphi_curve || null, gr_curve: gr_curve || null, rhob_curve: rhob_curve || null }),
   });
   const body = await response.json();
   if (!response.ok) {

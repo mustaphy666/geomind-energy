@@ -81,7 +81,13 @@ async def authorize(request: Request, call_next):
 
 @app.get("/session")
 async def session(request: Request):
-    return {"account": request.state.account}
+    account = request.state.account
+    response = {"account": account}
+    # Only a public Formspree form ID, never a URL, private key or access token.
+    form_id = os.getenv("GEOMIND_FEEDBACK_FORM_ID", "").strip()
+    if account == "guest" and re.fullmatch(r"[a-zA-Z0-9]{6,16}", form_id):
+        response["feedback_form_id"] = form_id
+    return response
 
 
 app.add_middleware(

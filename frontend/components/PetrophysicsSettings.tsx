@@ -3,24 +3,14 @@
 interface PetrophysicsSettingsProps {
   settings: any;
   setSettings: (settings: any) => void;
-  curves: { mnemonic: string; unit: string }[];
   analyzing: boolean;
 }
 
 export default function PetrophysicsSettings({
   settings,
   setSettings,
-  curves,
   analyzing,
 }: PetrophysicsSettingsProps) {
-
-  const resistivity = curves.some(c => c.mnemonic === "RT")
-    ? curves.filter(c => c.mnemonic === "RT")
-    : curves.filter(c => /^ohm[. *-]?m$/i.test(c.unit.trim()));
-  const neutron = curves.filter(c =>
-    ["%", "percent", "pu", "p.u.", "v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"]
-      .includes(c.unit.trim().toLowerCase())
-  );
 
   function update(
     key: string,
@@ -45,29 +35,6 @@ export default function PetrophysicsSettings({
         </p>
       </div>
 
-
-      <div className="mb-6 grid gap-3 md:grid-cols-2">
-        <label className="text-sm">
-          Resistivity curve (ohm m)
-          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
-            value={settings.rt_curve}
-            onChange={(e) => setSettings({...settings, rt_curve: e.target.value})}>
-            {!curves.some(c => c.mnemonic === "RT") &&
-              <option value="RT" disabled>Select a resistivity curve</option>}
-            {resistivity.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
-          </select>
-        </label>
-        <label className="text-sm">
-          Neutron porosity
-          <select className="mt-2 block w-full rounded-lg bg-neutral-900 p-2"
-            value={settings.nphi_curve ?? ""}
-            onChange={(e) => setSettings({...settings, nphi_curve: e.target.value || null})}>
-            <option value="">{curves.some(c => c.mnemonic === "NPHI") ? "NPHI (default)" : "Density only"}</option>
-            {!curves.some(c => c.mnemonic === "NPHI") &&
-              neutron.map(c => <option key={c.mnemonic} value={c.mnemonic}>{c.mnemonic} ({c.unit})</option>)}
-          </select>
-        </label>
-      </div>
 
       <div className="mb-6 grid gap-4 text-sm sm:grid-cols-2">
         <label>Shale model

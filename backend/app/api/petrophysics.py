@@ -50,6 +50,8 @@ class PetrophysicsSettings(BaseModel):
     max_gap_samples: int = Field(2, ge=0)
     rt_curve: str = "RT"
     nphi_curve: str | None = None
+    gr_curve: str | None = Field(None, description="Recognised by name when omitted")
+    rhob_curve: str | None = Field(None, description="Recognised by name when omitted")
     include_ai: bool = Field(False, strict=True)
 
 
@@ -95,11 +97,14 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
     try:
         las = load_las_file(str(file_path))
         unit, step = depth_settings(las)
-        raw = las_to_dataframe(las, rt_curve=settings.rt_curve, nphi_curve=settings.nphi_curve)
+        raw = las_to_dataframe(las, rt_curve=settings.rt_curve, nphi_curve=settings.nphi_curve,
+                               gr_curve=settings.gr_curve, rhob_curve=settings.rhob_curve)
+        read = raw.attrs
         raw = raw.sort_values("DEPTH").reset_index(drop=True)
         quality = assess_data_quality(raw)
         options = settings.model_dump(exclude={
-            "min_thickness", "max_gap_m", "max_gap_samples", "rt_curve", "nphi_curve", "include_ai"
+            "min_thickness", "max_gap_m", "max_gap_samples", "rt_curve", "nphi_curve",
+            "gr_curve", "rhob_curve", "include_ai"
         })
         result = calculate_reservoir_quality(run_petrophysical_analysis(raw, **options))
         grid = DepthGrid.from_log(result, unit, step)
@@ -130,7 +135,8 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
     result["DEPTH_BREAK"] = np.r_[False, grid.breaks]
     summary["raw_pay_samples"] = int(result.PAY.sum())
     summary["settings"] = settings.model_dump(exclude={"include_ai"})
-    summary["settings"]["nphi_curve"] = (settings.nphi_curve or "NPHI") if "NPHI" in raw else None
+    for role in ("RT", "NPHI", "GR", "RHOB"):
+        summary["settings"][f"{role.lower()}_curve"] = read["curves"].get(role)
     summary["unassessed_sw_samples"] = int((result.SW.isna() & result.MINERAL.isna()).sum())
     summary["excluded"] = excluded_intervals(grid, result.MINERAL)
     summary["model_notes"] = [
@@ -139,6 +145,8 @@ async def analyze_well(request: Request, well_id: str, settings: PetrophysicsSet
         "Indonesia uses effective porosity. Calibrate shale resistivity and porosity locally.",
         "Porosity is a log estimate. Verify matrix, fluid and neutron lithology assumptions.",
     ]
+    summary["read_notes"] = read["notes"]
+    summary["model_notes"] += read["notes"]
     if settings.vsh_model == "larionov_older":
         summary["model_notes"].append("Larionov older rocks is empirical. Confirm age and GR endpoints.")
     for name in ("Salt", "Coal"):
@@ -182,11 +190,12 @@ def net_pay_uncertainty(request: Request, well_id: str, settings: UncertaintyReq
     try:
         las = load_las_file(str(file_path))
         unit, step = depth_settings(las)
-        raw = las_to_dataframe(las, rt_curve=settings.rt_curve, nphi_curve=settings.nphi_curve)
+        raw = las_to_dataframe(las, rt_curve=settings.rt_curve, nphi_curve=settings.nphi_curve,
+                               gr_curve=settings.gr_curve, rhob_curve=settings.rhob_curve)
         raw = raw.sort_values("DEPTH").reset_index(drop=True)
         base = settings.model_dump(exclude={
             "min_thickness", "max_gap_m", "max_gap_samples", "rt_curve", "nphi_curve",
-            "include_ai", "draws", "seed", "ranges"})
+            "gr_curve", "rhob_curve", "include_ai", "draws", "seed", "ranges"})
         spreads = None
         if settings.ranges:
             from app.services.uncertainty_service import default_spreads
@@ -203,6 +212,8 @@ def net_pay_uncertainty(request: Request, well_id: str, settings: UncertaintyReq
 class TrustRequest(BaseModel):
     rt_curve: str | None = None
     nphi_curve: str | None = None
+    gr_curve: str | None = None
+    rhob_curve: str | None = None
 
 
 @router.post("/trust/{well_id}")
@@ -217,7 +228,7 @@ def lithology_trust(request: Request, well_id: str, settings: TrustRequest):
         las = load_las_file(str(file_path))
         unit, _ = depth_settings(las)
         return {"well_id": well_id, **assess_trust(
-            las, unit, settings.rt_curve, settings.nphi_curve)}
+            las, unit, settings.rt_curve, settings.nphi_curve, settings.gr_curve, settings.rhob_curve)}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
