@@ -7,6 +7,7 @@ import { API_URL, analyzeWell, apiFetch, guestOpen, isGuest, isPrivate, runTrust
 import { lengthLabel } from "@/lib/measurements";
 import type { TrustResult } from "@/lib/trust";
 import { reportNotes } from "@/lib/trust";
+import GuestFeedback from "@/components/GuestFeedback";
 import Crossplots from "@/components/Crossplots";
 import InterpretationLab from "@/components/InterpretationLab";
 import IntervalTable from "@/components/IntervalTable";
@@ -65,6 +66,7 @@ function Workbench() {
   const [analyzingWell, setAnalyzingWell] = useState(false);
   const [uploadingWell, setUploadingWell] = useState(false);
   const trustRun = useRef(0);
+  const feedbackDialog = useRef<HTMLDialogElement>(null);
 
   const [petroSettings, setPetroSettings] =
   useState({
@@ -202,7 +204,7 @@ const handleDownloadPDF = async () => {
       const info = await response.json();
       const settings = {...petroSettings,include_ai:false};
       const result = await analyzeWell(info.well_id,settings);
-      restore({info,result,settings,baseline:null});
+      restore({info: {...info, demoKind: name === "North_Sea_17_11-1.las" ? "North Sea demo" : "Synthetic demo"}, result,settings,baseline:null});
     } catch {
       setDemoError("Could not run demo. Check the API connection and retry.");
     } finally { setAnalyzingWell(false); }
@@ -232,6 +234,7 @@ const handleDownloadPDF = async () => {
         <nav className="flex flex-wrap gap-5 text-sm text-slate-200">
           <a href="#projects">Wells</a>
           {summary && <><a href="#summary">Summary</a><a href="#logs">Logs</a><a href="#intervals">Intervals</a><a href="#advanced">Advanced</a></>}
+          {isGuest() && <GuestFeedback dialog={feedbackDialog} key={wellId ?? "start"} initialSource={wellInfo?.demoKind ?? (wellInfo ? "Own LAS upload" : "No result yet")} />}
           {isPrivate() && <button onClick={() => window.location.reload()}>Sign out</button>}
         </nav>
       </header>
@@ -314,6 +317,12 @@ const handleDownloadPDF = async () => {
 
           {summary && <>
             <ResultSummary result={latest} trust={trust} trustError={trustError} onDownloadPDF={handleDownloadPDF} />
+
+            {isGuest() && <p className="border-l-2 border-teal-300 pl-3 text-sm text-teal-100">
+              Which result would you double-check?{" "}
+              <button type="button" aria-haspopup="dialog" className="font-semibold underline underline-offset-4"
+                onClick={() => feedbackDialog.current?.showModal()}>Share feedback</button>
+            </p>}
 
             <div id="logs" className="scroll-mt-28">
               <WellLogViewer data={rows} trust={trust} excluded={summary.excluded ?? []} depthUnit={summary.depth_unit}

@@ -102,10 +102,12 @@ export async function session(token = "") {
   });
   if (response.status===401) return false;
   if (!response.ok) throw Error("Connection failed");
-  const {account} = await response.json();
+  const {account, feedback_form_id} = await response.json();
   if (token && !account) throw Error("Private mode unavailable");
   key = token;
   guest = account === "guest";
+  feedbackId = guest && typeof feedback_form_id === "string" && /^[a-zA-Z0-9]{6,16}$/.test(feedback_form_id)
+    ? feedback_form_id : "";
   return true;
 }
 export async function guestOpen() {
@@ -113,6 +115,8 @@ export async function guestOpen() {
   return Boolean(response?.ok && (await response.json()).guest);
 }
 let guest = false;
+let feedbackId = "";
+export function feedbackFormId() { return feedbackId; }
 export function isGuest() { return guest; }
 async function send(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
