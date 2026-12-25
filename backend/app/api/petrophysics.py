@@ -234,9 +234,12 @@ def lithology_trust(request: Request, well_id: str, settings: TrustRequest):
 
 
 @router.post("/report/pdf")
-async def download_report_pdf(report: dict):
+def download_report_pdf(report: dict):
+    try:
+        pdf = generate_formation_pdf(report)
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(422, "This report could not be read.") from exc
     return StreamingResponse(
-        generate_formation_pdf(report),
-        media_type="application/pdf",
+        pdf, media_type="application/pdf",
         headers={"Content-Disposition": "attachment; filename=GeoMind_Formation_Report.pdf"},
     )

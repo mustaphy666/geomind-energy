@@ -41,11 +41,16 @@ def check(page, unit, coordinate):
         page.get_by_role("button", name="Download PDF").click()
     pdf = PdfReader(BytesIO(download.value.path().read_bytes()))
     text = " ".join(p.extract_text() for p in pdf.pages)
-    assert coordinate in text and "Net pay 6.000 m" in text
+    assert f"{float(coordinate.split()[0]):.1f}" in text and "GeoMind found 6.0 m of possible pay" in " ".join(text.split())
+    assert "How sure is the net pay?" not in text
     page.get_by_text("How sure is the net pay?").click()
     page.get_by_role("button", name="Run analysis").click()
     expect(page.get_by_text("Interval stability")).to_be_visible(timeout=60_000)
     expect(page.get_by_text("What moves the answer")).to_be_visible()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download PDF").click()
+    text = " ".join(p.extract_text() for p in PdfReader(BytesIO(download.value.path().read_bytes())).pages)
+    assert "How sure is the net pay?" in text, "The PDF left out the uncertainty result"
     if unit == "m":
         page.get_by_label("Project name").fill("Reference")
         page.get_by_role("button", name="Save evaluation").click()
@@ -132,7 +137,13 @@ def check_trust(page):
     with page.expect_download() as download:
         page.get_by_role("button", name="Download PDF").click()
     text = " ".join(p.extract_text() for p in PdfReader(BytesIO(download.value.path().read_bytes())).pages)
-    assert "Salt recognised" in text and "trust check is red" in " ".join(text.split()), text[:1500]
+    text = " ".join(text.split())
+    story = summary.get_by_role("heading", name="Interpretation").locator("xpath=following-sibling::div[1]").locator("p").all_inner_texts()
+    assert len(story) >= 5
+    for part in [*story, "Looks like pay, but don't trust it", "Well logs", "Can the rock prediction be trusted?",
+                 "Thickest zones to review", "What these results assume"]:
+        assert " ".join(part.split()) in text, f"Missing from the PDF: {part}"
+    assert "AI interpretation disabled" not in text
     print("PASS salt left out of pay, red pay flagged on page and in PDF")
 
 

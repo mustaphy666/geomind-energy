@@ -1,7 +1,7 @@
 "use client";
 
 import { Download } from "lucide-react";
-import { untouched } from "@/lib/curves";
+import { assumptions, dataNotes, interpret } from "@/lib/report";
 import { LIGHTS, ORDER, payByLight, type TrustResult } from "@/lib/trust";
 
 const metres = (v: number) => `${v.toFixed(1)} m`;
@@ -20,25 +20,10 @@ function Tile({ label, value, children }: { label: string; value: string; childr
 export default function ResultSummary({ result, trust, trustError, onDownloadPDF }: {
   result: any; trust: TrustResult | null; trustError: string; onDownloadPDF: () => void;
 }) {
-  const { summary, data_quality: quality } = result;
+  const { summary } = result;
   const pay = trust ? payByLight(result.data, trust) : null;
-  const excluded: { mineral: string; thickness_m: number }[] = summary.excluded ?? [];
-  const minerals = [...new Set(excluded.map((i) => i.mineral))];
-  const starting = untouched(summary.settings ?? {});
-  const missing: string[] = quality?.missing_curves ?? [];
-  const issues: string[] = (quality?.issues ?? [])
-    .filter((i: { curve: string }) => !missing.includes(i.curve)).map((i: { message: string }) => i.message);
-
-  const notes = [
-    pay && pay.red > 0 && `${metres(pay.red)} of the possible pay should not be relied on without another check.`,
-    ...minerals.map((m) => `${m} found: ${metres(excluded.filter((i) => i.mineral === m).reduce((s, i) => s + i.thickness_m, 0))}. Left out of pay, because low density makes it look like porous rock.`),
-    ...(trust?.warnings ?? []).filter((w) => !w.startsWith("Missing logs")),
-    missing.length > 0 && `Missing logs: ${missing.join(", ")}.`,
-    ...issues,
-    summary.unassessed_sw_samples > 0 && `Sw unavailable for ${summary.unassessed_sw_samples} samples. These are excluded from pay.`,
-    ...(summary.read_notes ?? []),
-    trustError && `Trust check not available: ${trustError}`,
-  ].filter(Boolean) as string[];
+  const story = interpret(result, trust, trustError);
+  const notes = dataNotes(result, trust, trustError);
 
   return (
     <section id="summary" aria-label="Summary" className="scroll-mt-28 rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -65,6 +50,10 @@ export default function ResultSummary({ result, trust, trustError, onDownloadPDF
           )}
         </Tile>
       </dl>
+      <h3 className="mt-6 font-medium">Interpretation</h3>
+      <div className="mt-2 max-w-3xl space-y-2.5 leading-7 text-slate-100">
+        {(trust || trustError ? story : story.slice(0, 1)).map((p) => <p key={p}>{p}</p>)}
+      </div>
       {notes.length > 0 && (
         <ul className="mt-4 space-y-1.5 border-l-2 border-amber-300/60 pl-4 text-sm text-amber-100">
           {notes.map((n) => <li key={n}>{n}</li>)}
@@ -73,10 +62,7 @@ export default function ResultSummary({ result, trust, trustError, onDownloadPDF
       <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-4 text-sm text-slate-300">
         <h3 className="font-medium text-white">What these results assume</h3>
         <ul className="mt-2 list-disc space-y-1.5 pl-5">
-          {starting.length > 0 && <li>General starting values, not measured in this well: {starting.join(", ")}. Different values can change the pay.</li>}
-          <li>Curves used: {[["gamma ray", summary.settings?.gr_curve], ["density", summary.settings?.rhob_curve], ["resistivity", summary.settings?.rt_curve], ["neutron", summary.settings?.nphi_curve]]
-            .filter(([, curve]) => curve).map(([log, curve]) => `${log} ${curve}`).join(", ")}.</li>
-          <li>The rock model has only learned Norwegian North Sea wells. Elsewhere, treat its colours as unproven.</li>
+          {assumptions(summary.settings).map((a) => <li key={a}>{a}</li>)}
         </ul>
       </div>
       {result.interpretation && !result.interpretation.startsWith("AI interpretation disabled") && (

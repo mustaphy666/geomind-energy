@@ -1,5 +1,3 @@
-import { untouched } from "@/lib/curves";
-
 export type Light = "green" | "yellow" | "red";
 export interface TrustInterval {
   top: number; base: number; thickness_m: number; light: Light; reason: string;
@@ -92,21 +90,4 @@ export function judgeIntervals(
       verdict: "Reservoir rock, no pay", detail: i.average_sw == null ? "Water saturation unavailable" : "Fails the water saturation or thickness cutoff",
     })),
   ].sort((a, b) => a.top - b.top);
-}
-
-/** Carry the trust warnings into the PDF, so they are not lost on export. */
-export function reportNotes(report: any, trust: TrustResult | null, unavailable: string) {
-  const summary = report.formation_summary;
-  const notes: string[] = [];
-  const starting = untouched(summary.settings ?? {});
-  if (starting.length) notes.push(`General starting values, not measured in this well: ${starting.join(", ")}.`);
-  if (!trust) notes.push(`Lithology trust was not checked for this report${unavailable ? `: ${unavailable}` : "."}`);
-  else for (const i of summary.pay_intervals ?? []) {
-    const lights = trust.intervals.filter((t) => t.top <= i.base && t.base >= i.top);
-    const length = (l: Light) => lights.filter((t) => t.light === l)
-      .reduce((sum, t) => sum + Math.max(0, Math.min(t.base, i.base) - Math.max(t.top, i.top)), 0);
-    if (length("red") >= (length("green") + length("yellow") + length("red")) / 2)
-      notes.push(`${i.top.toFixed(1)} to ${i.base.toFixed(1)} ${i.depth_unit} looks like pay, but the lithology trust check is red.`);
-  }
-  return { ...report, formation_summary: { ...summary, model_notes: [...(summary.model_notes ?? []), ...notes] } };
 }

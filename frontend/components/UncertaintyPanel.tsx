@@ -10,9 +10,10 @@ interface UncertaintyPanelProps {
   wellId: string;
   settings: Record<string, unknown>;
   busy?: boolean;
+  onResult?: (result: UncertaintyResult) => void;
 }
 
-const LABELS: Record<string, string> = {
+export const LABELS: Record<string, string> = {
   rw: "Formation water resistivity (Rw)",
   m: "Cementation exponent (m)",
   n: "Saturation exponent (n)",
@@ -27,7 +28,7 @@ interface IntervalRow {
   interval_id: number; top: number; base: number; base_net_pay: number;
   net_pay: Percentiles; probability_any_pay: number;
 }
-interface UncertaintyResult {
+export interface UncertaintyResult {
   draws: number; seed: number; depth_unit: string; base_net_pay: number;
   net_pay: Percentiles; probability_any_pay: number; sensitivity: SensitivityRow[];
   intervals: IntervalRow[]; depth: number[]; sample_pay_probability: number[]; notes: string[];
@@ -84,7 +85,7 @@ function ProbabilityTrack({ depth, prob, unit }: { depth: number[]; prob: number
   );
 }
 
-export default function UncertaintyPanel({ wellId, settings, busy }: UncertaintyPanelProps) {
+export default function UncertaintyPanel({ wellId, settings, busy, onResult }: UncertaintyPanelProps) {
   const [draws, setDraws] = useState(300);
   const [result, setResult] = useState<UncertaintyResult | null>(null);
   const [ranWith, setRanWith] = useState("");
@@ -98,7 +99,9 @@ export default function UncertaintyPanel({ wellId, settings, busy }: Uncertainty
     setRunning(true);
     setError("");
     try {
-      setResult((await runUncertainty(wellId, settings, draws)) as UncertaintyResult);
+      const value = (await runUncertainty(wellId, settings, draws)) as UncertaintyResult;
+      setResult(value);
+      onResult?.(value);
       setRanWith(current);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Uncertainty analysis failed");
