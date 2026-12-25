@@ -164,11 +164,27 @@ class Pilot(unittest.TestCase):
         result = asyncio.run(request_analysis("ft", pdf=True))
         result.raise_for_status()
         content = " ".join(page.extract_text() for page in PdfReader(BytesIO(result.content)).pages)
-        self.assertIn("3280.840 ft", content)
-        self.assertIn("Net pay 6.000 m", content)
-        self.assertNotIn("3.000 ft", content)
+        self.assertIn("Top (ft)", content)
+        self.assertIn("3280.8", content)
+        self.assertIn("GeoMind found 6.0 m of possible pay in 2 intervals.", content)
+        self.assertNotIn("AI interpretation disabled", content)
+        self.assertNotIn("3.0 ft", content)
         out = asyncio.run(request_analysis("ft")).json()
         self.assertTrue(all(z["depth_unit"] == "ft" and z["thickness_unit"] == "m" for z in out["zones"]))
+
+    def test_pdf_prints_page_text_safely(self):
+        report = {"formation_summary": {"depth_unit": "m", "net_pay": 0}, "well_id": "x",
+                  "page": {"well": "<b>A & B", "interpretation": ["Rw < 1 & <para> stays text"], "intervals": [],
+                           "log": {"depth": [1, 2, None, 4], "curves": {"RT": [1, 0, None, 5]}}}}
+        content = " ".join(p.extract_text() for p in PdfReader(generate_formation_pdf(report)).pages)
+        self.assertIn("Rw < 1 & <para> stays text", content)
+        self.assertIn("<b>A & B", content)
+
+    def test_unreadable_report_is_refused(self):
+        async def send():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                return await client.post("/petrophysics/report/pdf", json={"page": {"intervals": [{"top": "x"}]}})
+        self.assertEqual(asyncio.run(send()).status_code, 422)
 
     def test_missing_saturation_in_json(self):
         out = asyncio.run(request_analysis("missing")).json()

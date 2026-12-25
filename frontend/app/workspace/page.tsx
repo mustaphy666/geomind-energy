@@ -7,7 +7,7 @@ import { API_URL, analyzeWell, apiFetch, guestOpen, isGuest, isPrivate, runTrust
 import { lengthLabel } from "@/lib/measurements";
 import { curvePicks, PICKS, untouched } from "@/lib/curves";
 import type { TrustResult } from "@/lib/trust";
-import { reportNotes } from "@/lib/trust";
+import { reportPage } from "@/lib/report";
 import GuestFeedback from "@/components/GuestFeedback";
 import CurvePicker from "@/components/CurvePicker";
 import Crossplots from "@/components/Crossplots";
@@ -17,7 +17,7 @@ import PetrophysicsSettings from "@/components/PetrophysicsSettings";
 import ProjectShelf from "@/components/ProjectShelf";
 import ResultSummary from "@/components/ResultSummary";
 import TrustPanel from "@/components/TrustPanel";
-import UncertaintyPanel from "@/components/UncertaintyPanel";
+import UncertaintyPanel, { type UncertaintyResult } from "@/components/UncertaintyPanel";
 import WellLogViewer from "@/components/WellLogViewer";
 import WellUpload from "@/components/WellUpload";
 
@@ -102,9 +102,13 @@ function Workbench() {
   });
 
   const [lastSettings, setLastSettings] = useState<typeof petroSettings | null>(null);
-  const changed = lastSettings && Object.entries(lastSettings).some(
-    ([key, value]) => key !== "include_ai" && value !== petroSettings[key as keyof typeof petroSettings]
+  const differs = (other: typeof petroSettings) => Boolean(lastSettings) && Object.entries(lastSettings!).some(
+    ([key, value]) => key !== "include_ai" && value !== other[key as keyof typeof petroSettings]
   );
+  const changed = differs(petroSettings);
+  const [spread, setSpread] = useState<{ wellId: string; settings: typeof petroSettings; result: UncertaintyResult } | null>(null);
+  // Only a spread run on this well with these settings belongs in the PDF.
+  const spreadNow = spread && spread.wellId === wellId && !differs(spread.settings) ? spread.result : null;
 
   // Runs after every evaluation. A slow answer for an earlier well is ignored.
   async function checkTrust(id: string, settings: typeof petroSettings) {
@@ -152,7 +156,7 @@ const handleDownloadPDF = async () => {
             "application/json",
         },
 
-        body: JSON.stringify(reportNotes(latest.report, trust, trustError)),
+        body: JSON.stringify({ ...latest.report, page: reportPage(latest, trust, trustError, wellInfo, spreadNow) }),
       }
     );
 
@@ -349,7 +353,8 @@ const handleDownloadPDF = async () => {
               {wellId && (
                 <details className={drawer}>
                   <summary className="cursor-pointer text-sm font-medium">How sure is the net pay?</summary>
-                  <UncertaintyPanel key={wellId} wellId={wellId} settings={petroSettings} busy={analyzingWell} />
+                  <UncertaintyPanel key={wellId} wellId={wellId} settings={petroSettings} busy={analyzingWell}
+                    onResult={(result) => wellId && setSpread({ wellId, settings: petroSettings, result })} />
                 </details>
               )}
               <details className={drawer}>
