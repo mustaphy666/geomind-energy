@@ -5,9 +5,11 @@ import Link from "next/link";
 
 import { API_URL, analyzeWell, apiFetch, guestOpen, isGuest, isPrivate, runTrustCheck, session } from "@/lib/api";
 import { lengthLabel } from "@/lib/measurements";
+import { curvePicks, PICKS, untouched } from "@/lib/curves";
 import type { TrustResult } from "@/lib/trust";
 import { reportNotes } from "@/lib/trust";
 import GuestFeedback from "@/components/GuestFeedback";
+import CurvePicker from "@/components/CurvePicker";
 import Crossplots from "@/components/Crossplots";
 import InterpretationLab from "@/components/InterpretationLab";
 import IntervalTable from "@/components/IntervalTable";
@@ -94,6 +96,8 @@ function Workbench() {
     max_gap_m: 0,
     rt_curve: "RT",
     nphi_curve: null as string | null,
+    gr_curve: null as string | null,
+    rhob_curve: null as string | null,
     include_ai: false,
   });
 
@@ -108,7 +112,7 @@ function Workbench() {
     setTrust(null);
     setTrustError("");
     try {
-      const value = await runTrustCheck(id, settings.rt_curve, settings.nphi_curve);
+      const value = await runTrustCheck(id, settings);
       if (run === trustRun.current) setTrust(value as TrustResult);
     } catch (error) {
       if (run === trustRun.current) setTrustError(error instanceof Error ? error.message : "Trust check failed");
@@ -202,7 +206,7 @@ const handleDownloadPDF = async () => {
       const response = await apiFetch(API_URL + "/welllogs/upload", {method:"POST",body});
       if (!response.ok) throw Error("Demo upload failed");
       const info = await response.json();
-      const settings = {...petroSettings,include_ai:false};
+      const settings = {...petroSettings,...curvePicks(info),include_ai:false};
       const result = await analyzeWell(info.well_id,settings);
       restore({info: {...info, demoKind: name === "North_Sea_17_11-1.las" ? "North Sea demo" : "Synthetic demo"}, result,settings,baseline:null});
     } catch {
@@ -224,7 +228,10 @@ const handleDownloadPDF = async () => {
 
   const summary = latest?.summary;
   const rows = latest?.data ?? [];
-  const needsCurve = wellInfo && !wellInfo.curves?.some((c: any) => c.mnemonic === petroSettings.rt_curve);
+  const matches = wellInfo?.matches;
+  const needsCurve = Boolean(matches) && PICKS.some(([role, key]) => matches[role].required &&
+    !matches[role].options.some((o: any) => o.curve === petroSettings[key]));
+  const starting = untouched(petroSettings);
   const drawer = "rounded-2xl border border-white/10 bg-white/5 px-5 py-4";
 
   return (
@@ -253,7 +260,7 @@ const handleDownloadPDF = async () => {
               setTrustError("");
               setBaseline(null);
               setLastSettings(null);
-              setPetroSettings((s) => ({ ...s, include_ai: false, rt_curve: "RT", nphi_curve: null }));
+              setPetroSettings((s) => ({ ...s, include_ai: false, ...curvePicks(result) }));
             }}
           />
           <ProjectShelf batchSettings={petroSettings} busy={uploadingWell || analyzingWell} restore={restore}
@@ -294,15 +301,20 @@ const handleDownloadPDF = async () => {
             </div>}
             {wellInfo && (
               <div className="mt-4 space-y-3">
-                {needsCurve && <p className="text-sm text-amber-200">This file has no curve named RT. Choose the resistivity curve below, then run.</p>}
-                <details key={wellId} open={needsCurve || undefined} className={drawer}>
-                  <summary className="cursor-pointer text-sm font-medium">Advanced settings (Rw, cutoffs, curves)</summary>
+                {matches && <CurvePicker key={wellId} matches={matches} settings={petroSettings} setSettings={setPetroSettings} disabled={analyzingWell} />}
+                <details key={`${wellId}-settings`} className={drawer}>
+                  <summary className="cursor-pointer text-sm font-medium">Advanced settings (Rw, cutoffs, models)</summary>
                   <div className="mt-4">
                     <PetrophysicsSettings settings={petroSettings} setSettings={setPetroSettings}
-                      curves={wellInfo.curves} analyzing={analyzingWell} />
+                      analyzing={analyzingWell} />
                   </div>
                 </details>
-                <button onClick={handleWellAnalysis} disabled={analyzingWell || uploadingWell}
+                {!latest && starting.length > 0 && (
+                  <p className="border-l-2 border-amber-300/60 pl-4 text-sm text-amber-100">
+                    GeoMind will start with general values, not values measured in this well: {starting.join(", ")}. If you know better ones, change them in Advanced settings.
+                  </p>
+                )}
+                <button onClick={handleWellAnalysis} disabled={analyzingWell || uploadingWell || needsCurve}
                   className="rounded-xl bg-teal-200 px-6 py-3 text-sm font-semibold text-teal-950 hover:bg-teal-100 disabled:opacity-50">
                   {analyzingWell ? "Analyzing well…" : "Run Formation Evaluation"}
                 </button>

@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .curve_service import convert, find
 from .depth_grid import depth_unit_name
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "trust_model.npz"
@@ -27,11 +28,6 @@ WELL_WARNING = 0.60
 BANDS = np.array([0, .4, .5, .6, .7, .8, .9, 1.01])
 CURVES = ["GR", "RHOB", "NPHI", "DTC", "RDEP", "PEF"]
 OPTIONAL = ["RHOB", "NPHI", "DTC", "RDEP", "PEF"]
-ALIASES = {
-    "GR": ["GR", "GRC", "GAMMA"], "RHOB": ["RHOB", "RHOZ", "DEN"],
-    "NPHI": ["NPHI", "TNPH", "NPOR", "CNL"], "DTC": ["DTC", "DT", "DTCO", "AC"],
-    "RDEP": ["RDEP", "RT", "ILD", "LLD", "RESD"], "PEF": ["PEF", "PE", "PEFZ"],
-}
 NAMES = {30000: "Sandstone", 65030: "Sand/Shale", 65000: "Shale", 80000: "Marl",
          74000: "Dolomite", 70000: "Limestone", 70032: "Chalk", 86000: "Anhydrite",
          99000: "Tuff", 90000: "Coal"}
@@ -44,39 +40,20 @@ def load_model():
         return {k: z[k] for k in z.files}
 
 
-def curves_from_las(las, rt_curve=None, nphi_curve=None):
+def curves_from_las(las, rt_curve=None, nphi_curve=None, gr_curve=None, rhob_curve=None):
     """Pick the six model curves and convert units. Unknown units are refused."""
     data = las.df()
     present = {str(c).upper(): c for c in data.columns}
+    picks = {"RT": rt_curve, "NPHI": nphi_curve, "GR": gr_curve, "RHOB": rhob_curve}
     chosen, out = {}, pd.DataFrame({"DEPTH": np.asarray(las.index, float)})
     for target in CURVES:
-        first = {"RDEP": rt_curve, "NPHI": nphi_curve}.get(target)
-        names = ([first] if first else []) + ALIASES[target]
-        source = next((present[n.upper()] for n in names if n.upper() in present), None)
+        role = "RT" if target == "RDEP" else target
+        source = present.get(str(picks.get(role) or "").upper()) or find(las, role)
         if source is None:
             out[target] = np.nan
             continue
-        unit = str(las.curves[source].unit or "").strip().lower()
-        values = pd.to_numeric(data[source], errors="coerce").to_numpy(float)
-        if target == "RHOB":
-            if unit in {"kg/m3", "kg/m^3"}:
-                values = values / 1000
-            elif unit not in {"g/c3", "g/cc", "g/cm3", "g/cm^3", "gm/cc"}:
-                raise ValueError(f"Unsupported density unit on {source}: {unit or 'none'}")
-        elif target == "NPHI":
-            if unit in {"%", "percent", "pu", "p.u."}:
-                values = values / 100
-            elif unit not in {"v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"}:
-                raise ValueError(f"Unsupported neutron unit on {source}: {unit or 'none'}")
-        elif target == "DTC":
-            if unit in {"us/m", "usec/m", "µs/m"}:
-                values = values * 0.3048
-            elif unit not in {"us/f", "us/ft", "usec/ft", "µs/ft"}:
-                raise ValueError(f"Unsupported sonic unit on {source}: {unit or 'none'}")
-        elif target == "RDEP" and unit not in {"ohm.m", "ohmm", "ohm-m", "ohm m", "ohm*m"}:
-            raise ValueError(f"Unsupported resistivity unit on {source}: {unit or 'none'}")
         chosen[target] = str(source)
-        out[target] = values
+        out[target] = convert(role, data[source], las.curves[source].unit, source)[0].to_numpy()
     if "GR" not in chosen:
         raise ValueError("The trust check needs a gamma ray (GR) curve.")
     return out.replace([np.inf, -np.inf], np.nan), chosen
@@ -195,9 +172,9 @@ def tested_accuracy(logs, model):
     return model["validated"][key], absent
 
 
-def assess_trust(las, unit, rt_curve=None, nphi_curve=None):
+def assess_trust(las, unit, rt_curve=None, nphi_curve=None, gr_curve=None, rhob_curve=None):
     model = load_model()
-    raw, chosen = curves_from_las(las, rt_curve, nphi_curve)
+    raw, chosen = curves_from_las(las, rt_curve, nphi_curve, gr_curve, rhob_curve)
     logs, metres_md, metres = to_model_spacing(raw, unit)
     X, d = features(logs)
     proba = predict_proba(X, model)

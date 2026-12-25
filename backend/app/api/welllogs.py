@@ -5,6 +5,7 @@ import uuid
 
 from fastapi import Request, APIRouter, UploadFile, File, HTTPException
 
+from app.services.curve_service import match_curves
 from app.services.welllog_service import (
     load_las_file,
     get_well_metadata,
@@ -49,6 +50,7 @@ async def upload_las(
         metadata = get_well_metadata(las)
 
         curves = get_curve_information(las)
+        matches = match_curves(las)
 
     except Exception as error:
 
@@ -65,4 +67,5 @@ async def upload_las(
         "filename": file.filename,
         "metadata": metadata,
         "curves": curves,
+        "matches": matches,
     }

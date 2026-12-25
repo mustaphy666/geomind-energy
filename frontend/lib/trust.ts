@@ -1,3 +1,5 @@
+import { untouched } from "@/lib/curves";
+
 export type Light = "green" | "yellow" | "red";
 export interface TrustInterval {
   top: number; base: number; thickness_m: number; light: Light; reason: string;
@@ -96,6 +98,8 @@ export function judgeIntervals(
 export function reportNotes(report: any, trust: TrustResult | null, unavailable: string) {
   const summary = report.formation_summary;
   const notes: string[] = [];
+  const starting = untouched(summary.settings ?? {});
+  if (starting.length) notes.push(`General starting values, not measured in this well: ${starting.join(", ")}.`);
   if (!trust) notes.push(`Lithology trust was not checked for this report${unavailable ? `: ${unavailable}` : "."}`);
   else for (const i of summary.pay_intervals ?? []) {
     const lights = trust.intervals.filter((t) => t.top <= i.base && t.base >= i.top);

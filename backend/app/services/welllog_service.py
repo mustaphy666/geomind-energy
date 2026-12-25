@@ -4,6 +4,7 @@ import lasio
 import numpy as np
 import pandas as pd
 
+from .curve_service import LABELS, convert, find
 from .depth_grid import depth_unit_name
 
 
@@ -94,44 +95,49 @@ def depth_settings(las):
     return unit, step
 
 
-def las_to_dataframe(las: lasio.LASFile, *, rt_curve="RT", nphi_curve=None) -> pd.DataFrame:
-    """Normalize the depth index and only explicitly selected curve aliases."""
+def las_to_dataframe(las: lasio.LASFile, *, rt_curve="RT", nphi_curve=None,
+                     gr_curve=None, rhob_curve=None) -> pd.DataFrame:
+    """Rename and convert the logs GeoMind uses. ``attrs`` records what was read.
+
+    Resistivity must be named by the caller. The others fall back to known names.
+    """
     depth_settings(las)
     data = las.df()
     if "DEPTH" in data:
         raise ValueError("Ambiguous depth column")
     data = data.rename_axis("DEPTH").reset_index()
-    sources = {"RT": rt_curve, "NPHI": nphi_curve or "NPHI"}
-    if len(set(sources.values())) < 2:
-        raise ValueError("Choose separate resistivity and neutron curves")
-    for target, source in sources.items():
-        if source == target and source not in data and target == "NPHI" and not nphi_curve:
-            continue
-        if source not in data or source in {"DEPTH", "GR", "RHOB"}:
-            raise ValueError(f"Select a valid {target} curve. Missing or invalid: {source}")
-        if source != target and target in data:
-            raise ValueError(f"Cannot overwrite an existing {target} curve")
-        unit = str(las.curves[source].unit).strip().lower()
-        if target == "RT" and unit not in {"ohm.m", "ohmm", "ohm-m", "ohm m", "ohm*m"}:
-            raise ValueError(f"Unsupported resistivity unit on {source}: {unit}")
-        if target == "NPHI":
-            if unit in {"%", "percent", "pu", "p.u."}:
-                data[source] = data[source] / 100
-            elif unit not in {"v/v", "m3/m3", "dec", "fraction", "frac", "v/v.dec"}:
-                raise ValueError(f"Unsupported neutron porosity unit on {source}: {unit}")
-        data = data.rename(columns={source: target})
-    if "RHOB" in data:
-        unit = str(las.curves["RHOB"].unit).strip().lower()
-        if unit in {"kg/m3", "kg/m^3"}:
-            data["RHOB"] = data.RHOB / 1000
-        elif unit not in {"g/c3", "g/cc", "g/cm3", "g/cm^3", "gm/cc"}:
-            raise ValueError(f"Unsupported density unit: {unit}")
+    present = {str(c).upper(): c for c in data.columns}
+    picks = {"GR": gr_curve or find(las, "GR"), "RHOB": rhob_curve or find(las, "RHOB"),
+             "RT": rt_curve, "NPHI": nphi_curve or ("NPHI" if "NPHI" in present else None)}
+    used = {}
+    for role, name in picks.items():
+        if name is None:
+            if role == "NPHI":
+                continue
+            raise ValueError(f"No {LABELS[role]} curve was recognised. Choose it under Logs in this file.")
+        source = present.get(str(name).upper())
+        if source is None or source == "DEPTH":
+            raise ValueError(f"Select a valid {LABELS[role]} curve. Missing or invalid: {name}")
+        if source in used.values():
+            raise ValueError(f"{source} is chosen for two different logs. Choose separate curves.")
+        used[role] = source
+    notes, columns = [], {}
+    for role, source in used.items():
+        values, note = convert(role, data[source], las.curves[source].unit, source)
+        columns[role] = values.to_numpy()
+        if note:
+            notes.append(note)
+    # A different curve already holding a standard name is kept under a new one.
+    clash = {role: f"{role}_IN_FILE" for role, source in used.items() if source != role and role in data}
+    data = data.drop(columns=[s for r, s in used.items() if s != r and s not in used]).rename(columns=clash)
+    data = data.assign(**columns)
     # Sonic helps to recognise salt. An unknown unit is ignored, never guessed.
-    sonic = next((c for c in ("DTC", "DT", "DTCO", "AC") if c in data), None)
-    if sonic and "SONIC" not in data:
-        unit = str(las.curves[sonic].unit or "").strip().lower()
-        scale = {"us/f": 1, "us/ft": 1, "usec/ft": 1, "µs/ft": 1,
-                 "us/m": 0.3048, "usec/m": 0.3048, "µs/m": 0.3048}.get(unit)
-        if scale:
-            data["SONIC"] = data[sonic] * scale
-    return data.replace([np.inf, -np.inf], np.nan)
+    sonic = find(las, "DTC")
+    if sonic and sonic in data and "SONIC" not in data:
+        try:
+            data["SONIC"] = convert("DTC", data[sonic], las.curves[sonic].unit, sonic)[0]
+        except ValueError:
+            notes.append(f"{sonic} has an unknown unit, so sonic was not used.")
+    data = data.replace([np.inf, -np.inf], np.nan)
+    data.attrs = {"notes": notes, "curves": used}
+    return data
